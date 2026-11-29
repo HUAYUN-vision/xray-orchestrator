@@ -70,7 +70,7 @@ export class SiteVisitsRepository {
     );
   }
 
-  /** Hosts across the given keys, newest `last_seen` first. `total` is the number of distinct hosts. */
+  /** Hosts across the given keys, most connections first. `total` is the number of distinct hosts. */
   async listHosts(
     keyIds: string[],
     limit: number,
@@ -87,7 +87,7 @@ export class SiteVisitsRepository {
        FROM user_site_hits
        WHERE user_key_id = ANY($1::uuid[])
        GROUP BY host
-       ORDER BY MAX(last_seen) DESC, host ASC
+       ORDER BY SUM(hits) DESC, host ASC
        LIMIT $2`,
       [keyIds, limit],
     );

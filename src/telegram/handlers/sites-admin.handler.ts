@@ -14,7 +14,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 const LIST_LIMIT = 30;
 
 /**
- * `/sites` for admins (D26): up to 30 hosts by last visit.
+ * `/sites` for admins (D26, D27): up to 30 hosts, most connections first.
  * The argument is a `users.id`, a Telegram id, or a key uuid.
  * Anyone else does not get this command. A miss is a short error, with no extra rows.
  */

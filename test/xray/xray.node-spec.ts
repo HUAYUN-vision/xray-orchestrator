@@ -114,7 +114,7 @@ describe('XrayService against xray-server-instance (node)', () => {
     const [log] = await client.run(node, [
       `node -e 'const l=JSON.parse(require("fs").readFileSync("/xray/data/config.json","utf8")).log; process.stdout.write(l.error+" "+l.loglevel+" "+l.access)'`,
     ]);
-    expect(log).toBe('none none /dev/shm/xray-access.log');
+    expect(log).toBe('none warning /dev/shm/xray-access.log');
 
     await client.run(node, [
       `printf '%s\\n' '${visit}' >> /dev/shm/xray-access.log`,

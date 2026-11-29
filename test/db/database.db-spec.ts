@@ -550,6 +550,39 @@ describe('Database (db)', () => {
       );
       expect(new Date(stored[0].first_seen as string).toISOString()).toBe(seenAt.toISOString());
 
+      const quiet = new Date('2026-11-10T00:00:00Z');
+      const recent = new Date('2026-11-11T00:00:00Z');
+      expect(
+        await visits.applyBatch({
+          serverId: server.id,
+          batchId: randomUUID(),
+          entries: [
+            { userKeyId: keyId, host: 'rare.example', hits: 1 },
+            { userKeyId: keyId, host: 'busy.example', hits: 9 },
+            { userKeyId: keyId, host: 'zeta.example', hits: 4 },
+            { userKeyId: keyId, host: 'alpha.example', hits: 4 },
+          ],
+          seenAt: quiet,
+        }),
+      ).toBe('applied');
+      expect(
+        await visits.applyBatch({
+          serverId: server.id,
+          batchId: randomUUID(),
+          entries: [{ userKeyId: keyId, host: 'rare.example', hits: 1 }],
+          seenAt: recent,
+        }),
+      ).toBe('applied');
+      const listed = await visits.listHosts([keyId], 30);
+      expect(listed.total).toBe(5);
+      expect(listed.rows.map((row) => row.host)).toEqual([
+        'busy.example',
+        'example.com',
+        'alpha.example',
+        'zeta.example',
+        'rare.example',
+      ]);
+
       await visits.markAcked(server.id, batchId, new Date('2026-11-03T00:00:00Z'));
       expect(await visits.deleteSeenBefore(new Date('2026-11-03T00:00:00Z'))).toBe(1);
       expect(await visits.deleteAckedBefore(new Date('2026-11-04T00:00:00Z'))).toBe(1);
