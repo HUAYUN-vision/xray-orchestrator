@@ -5,9 +5,22 @@ import { Tariff } from './tariff.entity';
 import { Transaction } from './transaction.entity';
 import { User } from './user.entity';
 import { UserKey } from './user-key.entity';
+import { UserKeyIp } from './user-key-ip.entity';
+import { UserKeySubscriptionIp } from './user-key-subscription-ip.entity';
 import { UserSiteHit } from './user-site-hit.entity';
 
-export { BalanceAccount, Server, SiteVisitBatch, Tariff, Transaction, User, UserKey, UserSiteHit };
+export {
+  BalanceAccount,
+  Server,
+  SiteVisitBatch,
+  Tariff,
+  Transaction,
+  User,
+  UserKey,
+  UserKeyIp,
+  UserKeySubscriptionIp,
+  UserSiteHit,
+};
 export type {
   AdjustmentMeta,
   DepositMeta,
@@ -25,6 +38,8 @@ export const ENTITIES = [
   Server,
   Tariff,
   UserKey,
+  UserKeyIp,
+  UserKeySubscriptionIp,
   UserSiteHit,
   SiteVisitBatch,
 ];

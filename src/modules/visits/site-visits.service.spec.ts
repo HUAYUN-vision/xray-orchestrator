@@ -5,6 +5,7 @@ import type { ServerWithKey } from '../../database/repositories/servers.reposito
 import type { ServersRepository } from '../../database/repositories/servers.repository';
 import type { SiteVisitsRepository } from '../../database/repositories/site-visits.repository';
 import type { XrayService } from '../xray/xray.service';
+import type { CountryService } from '../geo/country.service';
 import { SiteVisitsService } from './site-visits.service';
 
 const BATCH = '11111111-1111-4111-8111-111111111111';
@@ -28,6 +29,8 @@ describe('SiteVisitsService', () => {
     applyBatch: jest.Mock;
     markAcked: jest.Mock;
     deleteSeenBefore: jest.Mock;
+    deleteIpsUpdatedBefore: jest.Mock;
+    deleteSubscriptionsUpdatedBefore: jest.Mock;
     deleteAckedBefore: jest.Mock;
   };
   let xray: { pullVisits: jest.Mock; ackVisits: jest.Mock };
@@ -49,6 +52,8 @@ describe('SiteVisitsService', () => {
       applyBatch: jest.fn().mockResolvedValue('applied'),
       markAcked: jest.fn().mockResolvedValue(undefined),
       deleteSeenBefore: jest.fn().mockResolvedValue(0),
+      deleteIpsUpdatedBefore: jest.fn().mockResolvedValue(0),
+      deleteSubscriptionsUpdatedBefore: jest.fn().mockResolvedValue(0),
       deleteAckedBefore: jest.fn().mockResolvedValue(0),
     };
     xray = {
@@ -56,11 +61,13 @@ describe('SiteVisitsService', () => {
       ackVisits: jest.fn().mockResolvedValue(undefined),
     };
     const config = { get: () => 30 } as unknown as AppConfigService;
+    const countries = { code: () => null } as unknown as CountryService;
     service = new SiteVisitsService(
       config,
       servers as unknown as ServersRepository,
       visits as unknown as SiteVisitsRepository,
       xray as unknown as XrayService,
+      countries,
     );
   });
 
@@ -85,6 +92,7 @@ describe('SiteVisitsService', () => {
         serverId: node.id,
         batchId: BATCH,
         entries: [{ userKeyId: TEST_VALUE, host: 'example.com', hits: 1 }],
+        ips: [],
       }),
     );
     expect(visits.markAcked).toHaveBeenCalledWith(node.id, BATCH, expect.any(Date));
@@ -142,7 +150,11 @@ describe('SiteVisitsService', () => {
     const now = Date.now();
     await service.purge();
     const seen = visits.deleteSeenBefore.mock.calls[0][0] as Date;
+    const addresses = visits.deleteIpsUpdatedBefore.mock.calls[0][0] as Date;
+    const subscriptions = visits.deleteSubscriptionsUpdatedBefore.mock.calls[0][0] as Date;
     const acked = visits.deleteAckedBefore.mock.calls[0][0] as Date;
+    expect(addresses.getTime()).toBe(seen.getTime());
+    expect(subscriptions.getTime()).toBe(seen.getTime());
     expect(now - seen.getTime()).toBeGreaterThan(29 * 24 * 60 * 60 * 1000);
     expect(now - acked.getTime()).toBeGreaterThan(23 * 60 * 60 * 1000);
     expect(now - acked.getTime()).toBeLessThan(25 * 60 * 60 * 1000);

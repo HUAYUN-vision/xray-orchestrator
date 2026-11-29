@@ -10,6 +10,7 @@ import { WidgetModule } from '../widget/widget.module';
 import type { BotContext } from './bot-context';
 import type { BotHandler } from './bot-handler.interface';
 import { AdminHandler } from './handlers/admin.handler';
+import { GeoAdminHandler } from './handlers/geo-admin.handler';
 import { SitesAdminHandler } from './handlers/sites-admin.handler';
 import { TariffAdminHandler } from './handlers/tariff-admin.handler';
 import { CommandsHandler } from './handlers/commands.handler';
@@ -43,6 +44,7 @@ import { WidgetApiService } from './widget-api.service';
     AdminHandler,
     TariffAdminHandler,
     SitesAdminHandler,
+    GeoAdminHandler,
     MenuHandler,
     WidgetHandler,
     MenuService,
@@ -59,6 +61,7 @@ import { WidgetApiService } from './widget-api.service';
         AdminHandler,
         TariffAdminHandler,
         SitesAdminHandler,
+        GeoAdminHandler,
         MenuHandler,
         WidgetHandler,
       ],

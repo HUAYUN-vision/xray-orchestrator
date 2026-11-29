@@ -123,6 +123,7 @@ describe('XrayService against xray-server-instance (node)', () => {
 
     const first = await waitBatch();
     expect(first.entries).toEqual([{ userKeyId: id, host: 'example.com', hits: 1 }]);
+    expect(first.ips).toEqual([{ userKeyId: id, ip: '203.0.113.9' }]);
 
     const later = `2026/11/29 00:00:01.000000 from 203.0.113.9:1 accepted tcp:later.example:80 [vless-in -> direct] email: ${id}`;
     await client.run(node, [`printf '%s\\n' '${later}' >> /dev/shm/xray-access.log`]);
@@ -137,6 +138,7 @@ describe('XrayService against xray-server-instance (node)', () => {
     const next = await waitBatch();
     expect(next.batchId).not.toBe(first.batchId);
     expect(next.entries).toEqual([{ userKeyId: id, host: 'later.example', hits: 1 }]);
+    expect(next.ips).toEqual([{ userKeyId: id, ip: '203.0.113.9' }]);
     await xray.ackVisits(node);
     await expect(xray.ackVisits(node)).resolves.toBeUndefined();
     await expect(xray.pullVisits(node)).resolves.toBeNull();
@@ -145,6 +147,7 @@ describe('XrayService against xray-server-instance (node)', () => {
   async function waitBatch(): Promise<{
     batchId: string;
     entries: { userKeyId: string; host: string; hits: number }[];
+    ips: { userKeyId: string; ip: string }[];
   }> {
     const deadline = Date.now() + 8_000;
     while (Date.now() < deadline) {
@@ -153,6 +156,7 @@ describe('XrayService against xray-server-instance (node)', () => {
         return JSON.parse(raw) as {
           batchId: string;
           entries: { userKeyId: string; host: string; hits: number }[];
+          ips: { userKeyId: string; ip: string }[];
         };
       await new Promise((resolve) => setTimeout(resolve, 300));
     }

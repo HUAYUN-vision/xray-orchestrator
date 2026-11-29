@@ -4,6 +4,7 @@ import { AppConfigService } from '../../config/app-config.service';
 import type { ServerWithKey } from '../../database/repositories/servers.repository';
 import { ServersRepository } from '../../database/repositories/servers.repository';
 import { SiteVisitsRepository } from '../../database/repositories/site-visits.repository';
+import { CountryService } from '../geo/country.service';
 import { XrayService } from '../xray/xray.service';
 import { parseVisitBatch } from './visit-batch';
 
@@ -25,6 +26,7 @@ export class SiteVisitsService {
     private readonly servers: ServersRepository,
     private readonly visits: SiteVisitsRepository,
     private readonly xray: XrayService,
+    private readonly countries: CountryService,
   ) {}
 
   @Cron(CronExpression.EVERY_MINUTE, { name: 'site-visits-poll' })
@@ -51,10 +53,15 @@ export class SiteVisitsService {
     this.purging = true;
     try {
       const days = this.config.get('SITE_VISIT_TTL_DAYS');
-      const hits = await this.visits.deleteSeenBefore(new Date(Date.now() - days * DAY_MS));
+      const before = new Date(Date.now() - days * DAY_MS);
+      const hits = await this.visits.deleteSeenBefore(before);
+      const ips = await this.visits.deleteIpsUpdatedBefore(before);
+      const subscriptions = await this.visits.deleteSubscriptionsUpdatedBefore(before);
       const batches = await this.visits.deleteAckedBefore(new Date(Date.now() - DAY_MS));
-      if (hits > 0 || batches > 0) {
-        this.logger.log(`Dropped ${hits} old visit(s) and ${batches} confirmed batch(es)`);
+      if (hits > 0 || ips > 0 || subscriptions > 0 || batches > 0) {
+        this.logger.log(
+          `Dropped ${hits} old visit(s), ${ips} connection address(es), ${subscriptions} subscription address(es) and ${batches} confirmed batch(es)`,
+        );
       }
     } catch (err) {
       this.logger.warn(`Visit cleanup failed: ${String(err)}`);
@@ -72,6 +79,7 @@ export class SiteVisitsService {
       serverId: server.id,
       batchId: batch.batchId,
       entries: batch.entries,
+      ips: batch.ips.map((row) => ({ ...row, country: this.countries.code(row.ip) })),
       seenAt,
     });
     await this.xray.ackVisits(server);

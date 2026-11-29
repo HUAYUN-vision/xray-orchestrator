@@ -98,6 +98,7 @@ command-server_add = Добавить сервер (админ)
 command-tariffs = Тарифы (админ)
 command-tariff_add = Добавить тариф (админ)
 command-sites = Сайты (админ)
+command-geo = Страны (админ)
 admin-servers-title = <b>Серверы</b>
 admin-servers-empty = Серверов пока нет.
 admin-add-hint = Добавить: /server_add &lt;code&gt; &lt;host&gt; &lt;api_key&gt; [api_port]
@@ -184,6 +185,17 @@ admin-sites-unknown = Не найдено.
 admin-sites-empty = Заходов пока нет.
 admin-sites-title = <b>Сайты</b> ({ $shown } из { $total })
 admin-sites-row = <code>{ $host }</code> — { $seen }, соединений: { $hits }
+
+# Страны подписки и подключений (D29), только админ
+admin-geo-usage =
+    Формат: <code>/geo &lt;id&gt;</code>
+    id — users.id, telegram id или uuid ключа.
+admin-geo-unknown = Не найдено.
+admin-geo-empty = Адресов пока нет.
+admin-geo-sub = <b>Подписка</b> ({ $shown } из { $total })
+admin-geo-conn = <b>Подключения</b> ({ $shown } из { $total })
+admin-geo-none = нет
+admin-geo-row = { $country } <code>{ $ip }</code> — { $seen }
 
 # Меню на кнопках (D21)
 menu-language = Язык

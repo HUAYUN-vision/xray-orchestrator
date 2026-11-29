@@ -45,7 +45,7 @@ describe('Database (db)', () => {
 
   beforeEach(async () => {
     await dataSource.query(
-      'TRUNCATE users, balance_accounts, transactions, user_keys, tariffs, servers, user_site_hits, site_visit_batches RESTART IDENTITY CASCADE',
+      'TRUNCATE users, balance_accounts, transactions, user_keys, tariffs, servers, user_site_hits, user_key_ips, user_key_subscription_ips, site_visit_batches RESTART IDENTITY CASCADE',
     );
   });
 
@@ -587,6 +587,152 @@ describe('Database (db)', () => {
       expect(await visits.deleteSeenBefore(new Date('2026-11-03T00:00:00Z'))).toBe(1);
       expect(await visits.deleteAckedBefore(new Date('2026-11-04T00:00:00Z'))).toBe(1);
       expect(await visits.deleteAckedBefore(new Date('2026-11-04T00:00:00Z'))).toBe(0);
+    });
+
+    it('keeps one row per address and only moves updated_at forward', async () => {
+      const user = await newUser();
+      const tariff = await dataSource
+        .getRepository(Tariff)
+        .save({ durationDays: 30, price: '199', currency: Currency.RUB });
+      const keyId = randomUUID();
+      const deletedId = randomUUID();
+      await dataSource.getRepository(UserKey).insert([
+        {
+          id: keyId,
+          userId: user.id,
+          tariffId: tariff.id,
+          expiresAt: new Date(Date.now() + 86_400_000),
+        },
+        {
+          id: deletedId,
+          userId: user.id,
+          tariffId: tariff.id,
+          expiresAt: new Date(Date.now() + 86_400_000),
+        },
+      ]);
+      await dataSource.getRepository(UserKey).softDelete(deletedId);
+      const server = await dataSource.getRepository(Server).save({
+        code: 'ip',
+        host: 'ip.example.com',
+        apiPort: 440,
+        apiKey: 'secret',
+      });
+      const visits = new SiteVisitsRepository(dataSource);
+      const seenAt = new Date('2026-11-01T00:00:00.000Z');
+      const later = new Date('2026-11-20T00:00:00.000Z');
+      const older = new Date('2026-10-01T00:00:00.000Z');
+
+      expect(
+        await visits.applyBatch({
+          serverId: server.id,
+          batchId: randomUUID(),
+          entries: [],
+          ips: [
+            { userKeyId: keyId, ip: '203.0.113.9', country: 'DE' },
+            { userKeyId: keyId, ip: '203.0.113.9', country: 'DE' },
+            { userKeyId: keyId, ip: '2001:db8::1', country: null },
+            { userKeyId: randomUUID(), ip: '203.0.113.10', country: 'US' },
+            { userKeyId: deletedId, ip: '198.51.100.1', country: 'FR' },
+          ],
+          seenAt,
+        }),
+      ).toBe('applied');
+
+      const listed = async () =>
+        dataSource.query<{ ip: string; country: string | null; updated_at: Date }[]>(
+          `SELECT host(ip) AS ip, country, updated_at FROM user_key_ips WHERE user_key_id = $1 ORDER BY host(ip)`,
+          [keyId],
+        );
+      const first = await listed();
+      expect(first.map((row) => row.ip)).toEqual(['2001:db8::1', '203.0.113.9']);
+      expect(first.map((row) => row.country)).toEqual([null, 'DE']);
+      expect(
+        first.every((row) => new Date(row.updated_at).toISOString() === seenAt.toISOString()),
+      ).toBe(true);
+
+      const same = randomUUID();
+      expect(
+        await visits.applyBatch({
+          serverId: server.id,
+          batchId: same,
+          entries: [],
+          ips: [{ userKeyId: keyId, ip: '203.0.113.9', country: null }],
+          seenAt: later,
+        }),
+      ).toBe('applied');
+      expect(
+        await visits.applyBatch({
+          serverId: server.id,
+          batchId: same,
+          entries: [],
+          ips: [{ userKeyId: keyId, ip: '203.0.113.9', country: null }],
+          seenAt: later,
+        }),
+      ).toBe('duplicate');
+      const moved = await listed();
+      expect(moved).toHaveLength(2);
+      const v4 = moved.find((row) => row.ip === '203.0.113.9');
+      const v6 = moved.find((row) => row.ip === '2001:db8::1');
+      expect(new Date(v4?.updated_at ?? 0).toISOString()).toBe(later.toISOString());
+      expect(v4?.country).toBe('DE');
+      expect(new Date(v6?.updated_at ?? 0).toISOString()).toBe(seenAt.toISOString());
+
+      expect(
+        await visits.applyBatch({
+          serverId: server.id,
+          batchId: randomUUID(),
+          entries: [],
+          ips: [{ userKeyId: keyId, ip: '203.0.113.9', country: null }],
+          seenAt: older,
+        }),
+      ).toBe('applied');
+      const kept = (await listed()).find((row) => row.ip === '203.0.113.9');
+      expect(new Date(kept?.updated_at ?? 0).toISOString()).toBe(later.toISOString());
+
+      expect(await visits.deleteIpsUpdatedBefore(new Date('2026-11-10T00:00:00.000Z'))).toBe(1);
+      expect((await listed()).map((row) => row.ip)).toEqual(['203.0.113.9']);
+
+      await visits.noteSubscription({
+        userKeyId: keyId,
+        ip: '198.51.100.20',
+        country: 'NL',
+        seenAt,
+      });
+      await visits.noteSubscription({
+        userKeyId: keyId,
+        ip: '198.51.100.20',
+        country: null,
+        seenAt: later,
+      });
+      await visits.noteSubscription({
+        userKeyId: keyId,
+        ip: '198.51.100.21',
+        country: 'JP',
+        seenAt,
+      });
+      await visits.noteSubscription({
+        userKeyId: deletedId,
+        ip: '198.51.100.22',
+        country: 'FR',
+        seenAt,
+      });
+      await visits.noteSubscription({
+        userKeyId: keyId,
+        ip: '198.51.100.21',
+        country: 'JP',
+        seenAt: older,
+      });
+      const subs = await visits.listSubscriptions([keyId], 30);
+      expect(subs.total).toBe(2);
+      expect(subs.rows.map((row) => row.ip)).toEqual(['198.51.100.20', '198.51.100.21']);
+      expect(subs.rows.map((row) => row.country)).toEqual(['NL', 'JP']);
+      expect(subs.rows[1]?.updatedAt.toISOString()).toBe(seenAt.toISOString());
+      expect(
+        await visits.deleteSubscriptionsUpdatedBefore(new Date('2026-11-10T00:00:00.000Z')),
+      ).toBe(1);
+      expect((await visits.listSubscriptions([keyId], 30)).rows.map((row) => row.ip)).toEqual([
+        '198.51.100.20',
+      ]);
     });
   });
 });

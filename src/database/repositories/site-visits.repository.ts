@@ -9,10 +9,17 @@ export interface VisitHitInput {
   hits: number;
 }
 
+export interface ClientIpInput {
+  userKeyId: string;
+  ip: string;
+  country: string | null;
+}
+
 export interface ApplyBatch {
   serverId: string;
   batchId: string;
   entries: VisitHitInput[];
+  ips?: ClientIpInput[];
   seenAt: Date;
 }
 
@@ -22,10 +29,24 @@ export interface SiteHostRow {
   lastSeen: Date;
 }
 
+export interface KeyIpRow {
+  ip: string;
+  country: string | null;
+  updatedAt: Date;
+}
+
+export interface NoteSubscription {
+  userKeyId: string;
+  ip: string;
+  country: string | null;
+  seenAt: Date;
+}
+
 const INSERT_CHUNK = 500;
 
 /**
- * Visit history. The only writer of `user_site_hits` and `site_visit_batches`.
+ * Visit history and client addresses. The only writer of `user_site_hits`,
+ * `user_key_ips`, and `site_visit_batches`.
  * A batch is inserted first: the unique `(server_id, batch_id)` makes a retry a no-op.
  */
 @Injectable()
@@ -47,7 +68,13 @@ export class SiteVisitsRepository {
       );
       if (inserted.length === 0) return 'duplicate';
 
-      const ids = [...new Set(input.entries.map((entry) => entry.userKeyId))];
+      const ipRows = input.ips ?? [];
+      const ids = [
+        ...new Set([
+          ...input.entries.map((entry) => entry.userKeyId),
+          ...ipRows.map((row) => row.userKeyId),
+        ]),
+      ];
       if (ids.length === 0) return 'applied';
       const present: { id: string }[] = await manager.query(
         `SELECT id FROM user_keys WHERE deleted_at IS NULL AND id = ANY($1::uuid[])`,
@@ -55,8 +82,12 @@ export class SiteVisitsRepository {
       );
       const known = new Set(present.map((row) => row.id));
       const entries = input.entries.filter((entry) => known.has(entry.userKeyId));
+      const addresses = ipRows.filter((row) => known.has(row.userKeyId));
       for (let i = 0; i < entries.length; i += INSERT_CHUNK) {
         await insertHits(manager, entries.slice(i, i + INSERT_CHUNK), input.seenAt);
+      }
+      for (let i = 0; i < addresses.length; i += INSERT_CHUNK) {
+        await insertIps(manager, addresses.slice(i, i + INSERT_CHUNK), input.seenAt);
       }
       return 'applied';
     });
@@ -101,6 +132,52 @@ export class SiteVisitsRepository {
     };
   }
 
+  /**
+   * Records one subscription fetch. A missing or deleted key is ignored.
+   * The same address moves `updated_at` forward and does not add a row.
+   * A null country does not wipe a country already stored.
+   */
+  async noteSubscription(input: NoteSubscription): Promise<void> {
+    await this.dataSource.query(
+      `INSERT INTO user_key_subscription_ips (id, user_key_id, ip, country, updated_at)
+       SELECT $1, k.id, $3::inet, $4, $5
+       FROM user_keys k
+       WHERE k.id = $2 AND k.deleted_at IS NULL
+       ON CONFLICT (user_key_id, ip) DO UPDATE SET
+         updated_at = GREATEST(user_key_subscription_ips.updated_at, EXCLUDED.updated_at),
+         country = COALESCE(EXCLUDED.country, user_key_subscription_ips.country)`,
+      [randomUUID(), input.userKeyId, input.ip, input.country, input.seenAt],
+    );
+  }
+
+  /** Tunnel addresses across the given keys, most recently seen first. */
+  listConnections(keyIds: string[], limit: number): Promise<{ total: number; rows: KeyIpRow[] }> {
+    return listIps(this.dataSource, 'user_key_ips', keyIds, limit);
+  }
+
+  /** Subscription-fetch addresses across the given keys, most recently seen first. */
+  listSubscriptions(keyIds: string[], limit: number): Promise<{ total: number; rows: KeyIpRow[] }> {
+    return listIps(this.dataSource, 'user_key_subscription_ips', keyIds, limit);
+  }
+
+  /** Drops addresses last seen before `before`. */
+  async deleteIpsUpdatedBefore(before: Date): Promise<number> {
+    const [, affected] = await this.dataSource.query<[unknown[], number]>(
+      `DELETE FROM user_key_ips WHERE updated_at < $1 RETURNING id`,
+      [before],
+    );
+    return affected;
+  }
+
+  /** Drops subscription fetches last seen before `before`. */
+  async deleteSubscriptionsUpdatedBefore(before: Date): Promise<number> {
+    const [, affected] = await this.dataSource.query<[unknown[], number]>(
+      `DELETE FROM user_key_subscription_ips WHERE updated_at < $1 RETURNING id`,
+      [before],
+    );
+    return affected;
+  }
+
   /** Drops rows whose last visit is older than `before`. */
   async deleteSeenBefore(before: Date): Promise<number> {
     const [, affected] = await this.dataSource.query<[unknown[], number]>(
@@ -140,4 +217,59 @@ async function insertHits(
        first_seen = LEAST(user_site_hits.first_seen, EXCLUDED.first_seen)`,
     params,
   );
+}
+
+async function insertIps(
+  manager: { query: (sql: string, params: unknown[]) => Promise<unknown> },
+  rows: ClientIpInput[],
+  seenAt: Date,
+): Promise<void> {
+  const unique = new Map<string, ClientIpInput>();
+  for (const row of rows) unique.set(`${row.userKeyId}\n${row.ip}`, row);
+  const params: unknown[] = [];
+  const values = [...unique.values()].map((row) => {
+    const base = params.length;
+    params.push(randomUUID(), row.userKeyId, row.ip, row.country, seenAt);
+    return `($${base + 1}, $${base + 2}, $${base + 3}::inet, $${base + 4}, $${base + 5})`;
+  });
+  await manager.query(
+    `INSERT INTO user_key_ips (id, user_key_id, ip, country, updated_at)
+     VALUES ${values.join(', ')}
+     ON CONFLICT (user_key_id, ip) DO UPDATE SET
+       updated_at = GREATEST(user_key_ips.updated_at, EXCLUDED.updated_at),
+       country = COALESCE(EXCLUDED.country, user_key_ips.country)`,
+    params,
+  );
+}
+
+async function listIps(
+  db: { query: (sql: string, params: unknown[]) => Promise<unknown> },
+  table: 'user_key_ips' | 'user_key_subscription_ips',
+  keyIds: string[],
+  limit: number,
+): Promise<{ total: number; rows: KeyIpRow[] }> {
+  if (keyIds.length === 0 || limit <= 0) return { total: 0, rows: [] };
+  const totals = (await db.query(
+    `SELECT COUNT(*)::int AS total FROM (
+       SELECT host(ip) AS ip FROM ${table} WHERE user_key_id = ANY($1::uuid[]) GROUP BY host(ip)
+     ) ips`,
+    [keyIds],
+  )) as { total: number }[];
+  const rows = (await db.query(
+    `SELECT host(ip) AS ip, MAX(country) AS country, MAX(updated_at) AS updated_at
+     FROM ${table}
+     WHERE user_key_id = ANY($1::uuid[])
+     GROUP BY host(ip)
+     ORDER BY MAX(updated_at) DESC, host(ip) ASC
+     LIMIT $2`,
+    [keyIds, limit],
+  )) as { ip: string; country: string | null; updated_at: Date }[];
+  return {
+    total: totals[0]?.total ?? 0,
+    rows: rows.map((row) => ({
+      ip: row.ip,
+      country: row.country,
+      updatedAt: new Date(row.updated_at),
+    })),
+  };
 }

@@ -14,6 +14,7 @@ import type { AppBot, BotContext } from '../bot-context';
 import type { BotHandler } from '../bot-handler.interface';
 import { sameCommands } from '../profile/bot-profile';
 import { MENU_COMMANDS } from './commands.handler';
+import { GEO_ADMIN_COMMANDS } from './geo-admin.handler';
 import { SITES_ADMIN_COMMANDS } from './sites-admin.handler';
 import { TARIFF_ADMIN_COMMANDS } from './tariff-admin.handler';
 
@@ -69,6 +70,7 @@ export class AdminHandler implements BotHandler {
           ...ADMIN_COMMANDS,
           ...TARIFF_ADMIN_COMMANDS,
           ...SITES_ADMIN_COMMANDS,
+          ...GEO_ADMIN_COMMANDS,
         ].map((command) => ({
           command,
           description: this.i18n.t(locale, `command-${command}`),

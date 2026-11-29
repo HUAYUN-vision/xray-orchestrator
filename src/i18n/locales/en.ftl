@@ -98,6 +98,7 @@ command-server_add = Add a server (admin)
 command-tariffs = Tariffs (admin)
 command-tariff_add = Add a tariff (admin)
 command-sites = Sites (admin)
+command-geo = Countries (admin)
 admin-servers-title = <b>Servers</b>
 admin-servers-empty = No servers yet.
 admin-add-hint = Add: /server_add &lt;code&gt; &lt;host&gt; &lt;api_key&gt; [api_port]
@@ -184,6 +185,17 @@ admin-sites-unknown = Not found.
 admin-sites-empty = No visits yet.
 admin-sites-title = <b>Sites</b> ({ $shown } of { $total })
 admin-sites-row = <code>{ $host }</code> — { $seen }, connections: { $hits }
+
+# Subscription and tunnel countries (D29), admins only
+admin-geo-usage =
+    Format: <code>/geo &lt;id&gt;</code>
+    id — a users.id, a telegram id, or a key uuid.
+admin-geo-unknown = Not found.
+admin-geo-empty = No addresses yet.
+admin-geo-sub = <b>Subscription</b> ({ $shown } of { $total })
+admin-geo-conn = <b>Connections</b> ({ $shown } of { $total })
+admin-geo-none = none
+admin-geo-row = { $country } <code>{ $ip }</code> — { $seen }
 
 # Button menu (D21)
 menu-language = Language
