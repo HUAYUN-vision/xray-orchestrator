@@ -1,6 +1,6 @@
 {
   "name": "xray-orchestrator",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Telegram bot for managing Xray keys",
   "private": true,
   "license": "MIT",
