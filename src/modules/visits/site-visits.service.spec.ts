@@ -8,7 +8,7 @@ import type { XrayService } from '../xray/xray.service';
 import { SiteVisitsService } from './site-visits.service';
 
 const BATCH = '11111111-1111-4111-8111-111111111111';
-const TEST_KEY = '0b3f2c1e-8a7d-4c3b-9e2f-1a2b3c4d5e6f';
+const TEST_VALUE = '0b3f2c1e-8a7d-4c3b-9e2f-1a2b3c4d5e6f';
 
 function server(code: string): ServerWithKey {
   return {
@@ -36,7 +36,7 @@ describe('SiteVisitsService', () => {
   const payload = () =>
     JSON.stringify({
       batchId: BATCH,
-      entries: [{ userKeyId: TEST_KEY, host: 'example.com', hits: 1 }],
+      entries: [{ userKeyId: TEST_VALUE, host: 'example.com', hits: 1 }],
     });
 
   beforeAll(() => {
@@ -84,7 +84,7 @@ describe('SiteVisitsService', () => {
       expect.objectContaining({
         serverId: node.id,
         batchId: BATCH,
-        entries: [{ userKeyId: TEST_KEY, host: 'example.com', hits: 1 }],
+        entries: [{ userKeyId: TEST_VALUE, host: 'example.com', hits: 1 }],
       }),
     );
     expect(visits.markAcked).toHaveBeenCalledWith(node.id, BATCH, expect.any(Date));
