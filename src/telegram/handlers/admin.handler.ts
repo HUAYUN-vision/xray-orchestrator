@@ -12,6 +12,7 @@ import {
 } from '../../modules/servers/servers-admin.service';
 import type { AppBot, BotContext } from '../bot-context';
 import type { BotHandler } from '../bot-handler.interface';
+import { sameCommands } from '../profile/bot-profile';
 import { MENU_COMMANDS } from './commands.handler';
 import { TARIFF_ADMIN_COMMANDS } from './tariff-admin.handler';
 
@@ -68,9 +69,9 @@ export class AdminHandler implements BotHandler {
             description: this.i18n.t(locale, `command-${command}`),
           }),
         );
-        await bot.api.setMyCommands(commands, {
-          scope: { type: 'chat', chat_id: user.telegramId },
-        });
+        const scope = { type: 'chat' as const, chat_id: user.telegramId };
+        const current = await bot.api.getMyCommands({ scope });
+        if (!sameCommands(current, commands)) await bot.api.setMyCommands(commands, { scope });
       }
     } catch (err) {
       this.logger.warn(`Failed to set admin commands: ${String(err)}`);

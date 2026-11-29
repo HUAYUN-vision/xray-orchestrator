@@ -3,10 +3,10 @@ import { Currency } from '../../database/enums';
 export const SYMBOL: Record<Currency, string> = {
   [Currency.RUB]: '₽',
   [Currency.CNY]: '¥',
-  [Currency.USDT]: 'USDT',
+  [Currency.USDT]: '$',
 };
 
-/** `300 ₽`, `10 ¥`, `2.41 USDT`. */
+/** `300 ₽`, `10 ¥`, `2.41 $`. */
 export function money(amount: string, currency: Currency): string {
   return `${amount} ${SYMBOL[currency]}`;
 }

@@ -17,6 +17,19 @@ language-current =
 language-changed = Язык переключён: { $language }.
 language-unknown = Неизвестный язык «{ $code }». Доступные: { $codes }.
 
+# Профиль бота. При старте бот сверяет эти строки с Telegram и обновляет только расхождения.
+# bot-name — имя, до 64 символов.
+# bot-about — «О боте» в профиле и в превью ссылки, до 120 символов.
+# bot-description — текст в пустом чате до кнопки «Старт», до 512 символов.
+bot-name = Huayun VPN
+bot-about = Ключи VPN: баланс, тарифы и ссылка-подписка
+bot-description =
+    Здесь ваш VPN: баланс, тарифы и ключи.
+
+    Ссылка-подписка открывается в Hiddify, Happ, v2rayN и v2rayNG. Сайты России и Китая идут напрямую, остальное — через VPN.
+
+    Нажмите «Старт», чтобы открыть меню.
+
 # Описания команд в меню Telegram
 command-start = Начать
 command-help = Справка
@@ -41,6 +54,12 @@ w-copy = Получить ссылку-подписку
 w-topup = Пополнить баланс
 w-topup-title = Пополнение
 w-topup-hint = Ссылку на оплату бот пришлёт сообщением. Рубли — через ЮKassa, юани — через WeChat Pay.
+w-topup-method = Выберите способ оплаты
+w-topup-wechat = WeChat (¥)
+w-topup-yookassa = ЮKassa (₽)
+w-topup-crypto = Криптовалюта ($)
+w-topup-chain = Выберите блокчейн
+w-topup-amount = Выберите сумму или введите свою
 w-howto = Добавьте ссылку-подписку в Hiddify, v2rayN, v2rayNG, Streisand или FoXray. Сайты России и Китая открываются напрямую, без VPN.
 w-m-ok = Ключ создан
 w-m-funds = Недостаточно средств
@@ -66,6 +85,10 @@ topup-description = Пополнение баланса VPN
 topup-link = Счёт на { $amount }. Нажмите кнопку, чтобы оплатить. Баланс пополнится сам после оплаты.
 topup-pay = 💳 Оплатить
 topup-qr = Счёт на { $amount }. Отсканируйте QR-код в WeChat (или сохраните картинку и откройте её через «Сканировать» в WeChat). Баланс пополнится сам после оплаты.
+topup-crypto = Счёт на { $amount }, сеть { $network }. Отсканируйте QR в кошельке. Баланс пополнится сам после оплаты.
+topup-crypto-exact = Отправьте ровно { $amount }.
+topup-crypto-address = Адрес:
+topup-crypto-memo = Комментарий:
 topup-paid = ✅ Баланс пополнен на { $amount }
 
 # /id — для всех; админка серверов (D19), сообщения в HTML

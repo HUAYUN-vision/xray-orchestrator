@@ -152,11 +152,25 @@ describe('WidgetScreensService', () => {
     deps.topUps.presets.mockReturnValue(presets);
     await expect(run({ c: 'topup' })).resolves.toMatchObject({
       s: 'd',
+      v: 'm',
       b: { rub: '500.12' },
       p: presets,
     });
     await expect(run({ c: 'home' })).resolves.toMatchObject({ f: 1 });
     await expect(run({ c: 'pay', tariffId: T })).resolves.toMatchObject({ f: 1 });
+
+    await expect(run({ c: 'topupMethod', method: 'yookassa' })).resolves.toMatchObject({
+      v: 'a',
+      y: Currency.RUB,
+    });
+    await expect(run({ c: 'topupMethod', method: 'crypto' })).resolves.toMatchObject({ v: 'm' });
+    deps.topUps.presets.mockReturnValue([...presets, [Currency.USDT, ['5', '10']]]);
+    await expect(run({ c: 'topupMethod', method: 'crypto' })).resolves.toMatchObject({ v: 'c' });
+    await expect(run({ c: 'topupChain', network: 'ton' })).resolves.toMatchObject({
+      v: 'a',
+      y: Currency.USDT,
+      r: 'ton',
+    });
   });
 
   it('state of a full home screen fits chat_data (1 KB)', async () => {

@@ -12,6 +12,7 @@ import type { BotHandler } from './bot-handler.interface';
 import { AdminHandler } from './handlers/admin.handler';
 import { TariffAdminHandler } from './handlers/tariff-admin.handler';
 import { CommandsHandler } from './handlers/commands.handler';
+import { BotProfileService } from './profile/bot-profile.service';
 import { I18nMiddleware } from './handlers/i18n.middleware';
 import { LanguageHandler } from './handlers/language.handler';
 import { MenuHandler } from './handlers/menu.handler';
@@ -35,6 +36,7 @@ import { WidgetApiService } from './widget-api.service';
     },
     UserMiddleware,
     I18nMiddleware,
+    BotProfileService,
     CommandsHandler,
     LanguageHandler,
     AdminHandler,
@@ -49,6 +51,7 @@ import { WidgetApiService } from './widget-api.service';
       inject: [
         UserMiddleware,
         I18nMiddleware,
+        BotProfileService,
         CommandsHandler,
         LanguageHandler,
         AdminHandler,

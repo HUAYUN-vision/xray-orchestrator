@@ -3,6 +3,11 @@ import type { InlineKeyboardButton, InlineKeyboardMarkup } from 'grammy/types';
 import { Currency } from '../../database/enums';
 import type { Locale } from '../../i18n/i18n.constants';
 import type { AmountLimits } from '../../modules/payments/top-up.service';
+import {
+  USDT_NETWORK_LABEL,
+  type UsdtNetwork,
+  isUsdtNetwork,
+} from '../../modules/payments/usdt-network';
 import { I18nService } from '../../i18n/i18n.service';
 import { WidgetScreensService } from '../../widget/widget-screens.service';
 import type {
@@ -20,8 +25,33 @@ import { date, esc, money, SYMBOL } from './format';
 /** Callback data of the language screen and of a language choice (`g:<code>`). */
 export const LANGUAGE_SCREEN = 'g';
 export const LANGUAGE_PREFIX = 'g:';
-/** Callback data of "custom amount" for a currency: `a:<currency>`. */
+/** Callback data of "custom amount": `a:<currency>` or `a:usdt:<network>`. */
 export const CUSTOM_AMOUNT_PREFIX = 'a:';
+
+export interface CustomAmount {
+  currency: Currency;
+  network?: UsdtNetwork;
+}
+
+/** `a:rub`, `a:cny`, `a:usdt:ton`. `null` when the button is not a custom-amount prompt. */
+export function parseCustomAmount(data: string): CustomAmount | null {
+  if (!data.startsWith(CUSTOM_AMOUNT_PREFIX)) return null;
+  const [code, network] = data.slice(CUSTOM_AMOUNT_PREFIX.length).split(':');
+  if (code !== 'rub' && code !== 'cny' && code !== 'usdt') return null;
+  const currency = code as Currency;
+  if (currency === Currency.USDT) {
+    return network && isUsdtNetwork(network) ? { currency, network } : null;
+  }
+  return network ? null : { currency };
+}
+
+/** Screen to open from the custom-amount prompt. */
+export function amountBack(target: CustomAmount): string {
+  if (target.network) return `d:${target.network}`;
+  if (target.currency === Currency.CNY) return 'd:w';
+  if (target.currency === Currency.RUB) return 'd:y';
+  return 'd';
+}
 
 /** Messages that report success; the rest are shown as warnings. */
 const OK_MESSAGES = new Set<WidgetMessage>(['ok', 'link', 'inv', 'dep']);
@@ -89,12 +119,14 @@ export class MenuService {
   }
 
   /** Prompt for a custom top-up amount; the amount comes as a text message. */
-  amountView(currency: Currency, limits: AmountLimits, locale: Locale): MenuView {
+  amountView(currency: Currency, limits: AmountLimits, locale: Locale, back = 'd'): MenuView {
     const t = (key: string, args?: Record<string, string>) => this.i18n.t(locale, key, args);
     const range = { min: money(limits.min, currency), max: money(limits.max, currency) };
     return {
       text: `✏️ <b>${esc(t('menu-topup-custom'))}</b>\n\n${esc(t('menu-topup-amount', range))}`,
-      reply_markup: { inline_keyboard: [[{ text: `⬅️ ${t('w-back')}`, callback_data: 'd' }]] },
+      reply_markup: {
+        inline_keyboard: [[{ text: `⬅️ ${t('w-back')}`, callback_data: back }]],
+      },
     };
   }
 
@@ -159,28 +191,76 @@ export class MenuService {
   }
 
   private topUp(s: TopUpState, t: T) {
+    if (s.v === 'a' && s.y) return this.topUpAmounts(s, t);
+    if (s.v === 'c') return this.topUpChains(s, t);
+    return this.topUpMethods(s, t);
+  }
+
+  /** WeChat (¥), YooKassa (₽), cryptocurrency ($). A method is shown only when it has amounts. */
+  private topUpMethods(s: TopUpState, t: T) {
     const lines = [
       `💳 <b>${t('w-topup-title')}</b>`,
       '',
       `💰 ${balances(s.b)}`,
       '',
-      t('w-topup-hint'),
+      t('w-topup-method'),
     ];
-    // Up to 4 amounts per row: wider rows get cut on phones.
-    const rows: Row[] = s.p.flatMap(([c, amounts]) =>
-      chunk(amounts, 4).map((part) =>
-        part.map((a) => ({ text: money(a, c), callback_data: `d:${c}:${a}` })),
-      ),
-    );
-    if (s.p.length > 0) {
-      rows.push(
-        s.p.map(([c]) => ({
-          text: `✏️ ${t('menu-topup-custom')}, ${SYMBOL[c]}`,
-          callback_data: `${CUSTOM_AMOUNT_PREFIX}${c}`,
-        })),
-      );
+    const has = new Set(s.p.map(([c]) => c));
+    const rows: Row[] = [];
+    if (has.has(Currency.CNY)) {
+      rows.push([{ text: t('w-topup-wechat'), callback_data: 'd:w' }]);
+    }
+    if (has.has(Currency.RUB)) {
+      rows.push([{ text: t('w-topup-yookassa'), callback_data: 'd:y' }]);
+    }
+    if (has.has(Currency.USDT)) {
+      rows.push([{ text: t('w-topup-crypto'), callback_data: 'd:c' }]);
     }
     rows.push([{ text: `⬅️ ${t('w-back')}`, callback_data: 'h' }]);
+    return { lines, rows };
+  }
+
+  private topUpChains(s: TopUpState, t: T) {
+    const lines = [
+      `💳 <b>${t('w-topup-title')}</b>`,
+      '',
+      `💰 ${balances(s.b)}`,
+      '',
+      t('w-topup-chain'),
+    ];
+    const rows: Row[] = (Object.keys(USDT_NETWORK_LABEL) as UsdtNetwork[]).map((network) => [
+      { text: USDT_NETWORK_LABEL[network], callback_data: `d:${network}` },
+    ]);
+    rows.push([{ text: `⬅️ ${t('w-back')}`, callback_data: 'd' }]);
+    return { lines, rows };
+  }
+
+  private topUpAmounts(s: TopUpState, t: T) {
+    const currency = s.y!;
+    const amounts = s.p.find(([c]) => c === currency)?.[1] ?? [];
+    const lines = [
+      `💳 <b>${t('w-topup-title')}</b>`,
+      '',
+      `💰 ${balances(s.b)}`,
+      '',
+      t('w-topup-amount'),
+    ];
+    // Up to 4 amounts per row: wider rows get cut on phones.
+    const rows: Row[] = chunk(amounts, 4).map((part) =>
+      part.map((a) => ({
+        text: money(a, currency),
+        callback_data: s.r ? `d:${currency}:${a}:${s.r}` : `d:${currency}:${a}`,
+      })),
+    );
+    if (amounts.length > 0) {
+      rows.push([
+        {
+          text: `✏️ ${t('menu-topup-custom')}, ${SYMBOL[currency]}`,
+          callback_data: `${CUSTOM_AMOUNT_PREFIX}${currency}${s.r ? `:${s.r}` : ''}`,
+        },
+      ]);
+    }
+    rows.push([{ text: `⬅️ ${t('w-back')}`, callback_data: s.r ? 'd:c' : 'd' }]);
     return { lines, rows };
   }
 

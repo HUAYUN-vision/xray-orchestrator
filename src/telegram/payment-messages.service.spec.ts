@@ -45,7 +45,9 @@ describe('PaymentMessagesService', () => {
       onPaid: jest.fn(),
     };
     screens = {
-      topUp: jest.fn((_u: string, m: string) => Promise.resolve(screen(m))),
+      topUpAmounts: jest.fn((_u: string, _c: string, _n: string | undefined, m: string) =>
+        Promise.resolve(screen(m)),
+      ),
       home: jest.fn((_u: string, m: string) => Promise.resolve({ s: 'h', m })),
     };
     menu = {

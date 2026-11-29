@@ -24,6 +24,9 @@ coverage/
 .eslintcache
 .cache/
 
+# id of the profile photo last uploaded to Telegram (per bot token, not source)
+data/bot-profile-photo.json
+
 # IDE / OS
 .idea/
 .vscode/*

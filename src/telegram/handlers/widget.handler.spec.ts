@@ -134,6 +134,7 @@ describe('WidgetHandler', () => {
       { userId: 'u3', chatId: 42, messageId: 10, locale: expect.any(String) },
       'rub',
       '300',
+      undefined,
     );
     expect(screens.execute).not.toHaveBeenCalled();
     expect(api.editMessageWidgetData).toHaveBeenCalledWith(

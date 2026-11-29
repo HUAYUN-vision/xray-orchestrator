@@ -81,11 +81,14 @@ export const envSchema = z
     /** Top-up amounts on the widget buttons; empty — the currency is not offered. */
     TOPUP_PRESETS_RUB: presets('100,300,500,1000'),
     TOPUP_PRESETS_CNY: presets('10,30,50,100'),
+    TOPUP_PRESETS_USDT: presets('5,10,20,50'),
     /** Range of a custom amount typed by the user. */
     TOPUP_MIN_RUB: amount('100'),
     TOPUP_MAX_RUB: amount('100000'),
     TOPUP_MIN_CNY: amount('10'),
     TOPUP_MAX_CNY: amount('10000'),
+    TOPUP_MIN_USDT: amount('1'),
+    TOPUP_MAX_USDT: amount('10000'),
 
     // Telegram
     BOT_TOKEN: z.string().regex(/^\d+:[\w-]+$/, 'must look like "<id>:<secret>"'),
@@ -104,7 +107,7 @@ export const envSchema = z
         message: 'PAYMENTS_URL and PAYMENTS_API_KEY are set together',
       });
     }
-    for (const c of ['RUB', 'CNY'] as const) {
+    for (const c of ['RUB', 'CNY', 'USDT'] as const) {
       if (Number(env[`TOPUP_MIN_${c}`]) > Number(env[`TOPUP_MAX_${c}`])) {
         ctx.addIssue({
           code: 'custom',

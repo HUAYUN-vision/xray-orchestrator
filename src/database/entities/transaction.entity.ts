@@ -13,8 +13,15 @@ import { MONEY } from '../transformers';
 import { User } from './user.entity';
 
 export interface DepositMeta {
-  /** Payment provider, e.g. `yookassa`, `wechat`, `crypto`. */
+  /** Payment provider, e.g. `yookassa`, `wechat`, `usdt`. */
   provider: string;
+  /** USDT chain: `ton`, `ethereum`, `tron`. */
+  network?: string;
+  /** Exact transfer amount when it differs from the order (Ethereum / TRON tail). */
+  payAmount?: string;
+  payAddress?: string;
+  /** TON comment required to match the transfer. */
+  memo?: string;
   /** Invoice id at payments-service. */
   paymentId?: string;
   /** Payment page (yookassa) or `weixin://` link for a QR code (wechat). */

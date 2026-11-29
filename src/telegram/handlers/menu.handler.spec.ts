@@ -114,6 +114,7 @@ describe('MenuHandler', () => {
       { userId: 'u1', chatId: 42, messageId: 10, locale: 'ru' },
       'rub',
       '300',
+      undefined,
     );
   });
 
@@ -138,7 +139,12 @@ describe('MenuHandler', () => {
 
     it('button → prompt; typed amount → invoice and the menu shows the result', async () => {
       await tap(ctx('a:rub'));
-      expect(menu.amountView).toHaveBeenCalledWith('rub', { min: '100', max: '100000' }, 'ru');
+      expect(menu.amountView).toHaveBeenCalledWith(
+        'rub',
+        { min: '100', max: '100000' },
+        'ru',
+        'd:y',
+      );
 
       const next = await type(text('1 500,5 ₽'));
       expect(next).not.toHaveBeenCalled();
@@ -146,6 +152,7 @@ describe('MenuHandler', () => {
         { userId: 'u1', chatId: 42, messageId: 10, locale: 'ru' },
         'rub',
         '1500.5',
+        undefined,
       );
       expect(api.editMessageText).toHaveBeenLastCalledWith(42, 10, 'screen', expect.any(Object));
 
@@ -162,7 +169,7 @@ describe('MenuHandler', () => {
       }
       expect(payments.sendInvoice).not.toHaveBeenCalled();
       await type(text('100'));
-      expect(payments.sendInvoice).toHaveBeenCalledWith(expect.anything(), 'rub', '100');
+      expect(payments.sendInvoice).toHaveBeenCalledWith(expect.anything(), 'rub', '100', undefined);
     });
 
     it('another button, a command or another chat cancels / skips the prompt', async () => {

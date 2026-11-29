@@ -53,8 +53,9 @@ export class BalanceRepository {
     currency: Currency,
     amount: string,
     since: Date,
+    network: string | null = null,
   ): Promise<Transaction | null> {
-    return this.dataSource
+    const query = this.dataSource
       .getRepository(Transaction)
       .createQueryBuilder('t')
       .where('t.user_id = :userId AND t.currency = :currency AND t.amount = :amount', {
@@ -67,9 +68,10 @@ export class BalanceRepository {
         status: TransactionStatus.Pending,
         since,
       })
-      .andWhere("t.meta ? 'paymentUrl'")
-      .orderBy('t.created_at', 'DESC')
-      .getOne();
+      .andWhere("t.meta ? 'paymentUrl'");
+    if (network) query.andWhere("t.meta->>'network' = :network", { network });
+    else query.andWhere("t.meta->>'network' IS NULL");
+    return query.orderBy('t.created_at', 'DESC').getOne();
   }
 
   findDeposit(depositId: string): Promise<Transaction | null> {

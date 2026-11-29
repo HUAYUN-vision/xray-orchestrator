@@ -83,6 +83,7 @@ describe('validateEnv', () => {
       expect(env.PAYMENTS_URL).toBeUndefined();
       expect(env.TOPUP_PRESETS_RUB).toEqual(['100', '300', '500', '1000']);
       expect(env.TOPUP_PRESETS_CNY).toEqual(['10', '30', '50', '100']);
+      expect(env.TOPUP_PRESETS_USDT).toEqual(['5', '10', '20', '50']);
     });
 
     it('accepts a complete config and trims the trailing slash', () => {
@@ -111,6 +112,7 @@ describe('validateEnv', () => {
       const env = validateEnv(base);
       expect([env.TOPUP_MIN_RUB, env.TOPUP_MAX_RUB]).toEqual(['100', '100000']);
       expect([env.TOPUP_MIN_CNY, env.TOPUP_MAX_CNY]).toEqual(['10', '10000']);
+      expect([env.TOPUP_MIN_USDT, env.TOPUP_MAX_USDT]).toEqual(['1', '10000']);
       expect(validateEnv({ ...base, TOPUP_MIN_RUB: ' 50.5 ' }).TOPUP_MIN_RUB).toBe('50.5');
       expect(() => validateEnv({ ...base, TOPUP_MIN_CNY: '500', TOPUP_MAX_CNY: '100' })).toThrow(
         /TOPUP_MAX_CNY/,

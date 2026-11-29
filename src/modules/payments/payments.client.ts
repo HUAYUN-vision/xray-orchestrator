@@ -2,7 +2,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { AppConfigService } from '../../config/app-config.service';
 
-export type PaymentProvider = 'yookassa' | 'wechat';
+import type { UsdtNetwork } from './usdt-network';
+
+export type PaymentProvider = 'yookassa' | 'wechat' | 'usdt';
 
 /** Invoice as payments-service returns it in responses and callbacks. */
 export interface Invoice {
@@ -13,8 +15,15 @@ export interface Invoice {
   /** Major units (rubles / yuan), up to 2 decimals. */
   amount: number;
   currency: string;
-  /** yookassa — payment page, wechat — `weixin://wxpay/...` for a QR code. */
+  /** yookassa — payment page, wechat — `weixin://wxpay/...`, usdt — wallet link or address. */
   paymentUrl: string | null;
+  /** Set for USDT invoices. */
+  network?: UsdtNetwork | null;
+  /** Exact amount to send. Ethereum and TRON may add a tail so two invoices do not collide. */
+  payAmount?: number | null;
+  payAddress?: string | null;
+  /** TON comment; the transfer is matched by it. */
+  memo?: string | null;
 }
 
 export interface CreateInvoiceRequest {
@@ -23,8 +32,10 @@ export interface CreateInvoiceRequest {
   amount: number;
   description?: string;
   callbackUrl: string;
-  /** Where the payer returns after paying; required for yookassa, ignored for wechat. */
+  /** Where the payer returns after paying; required for yookassa, ignored otherwise. */
   returnUrl?: string;
+  /** Required for `usdt`. */
+  network?: UsdtNetwork;
 }
 
 export interface CallbackPayload {

@@ -1,4 +1,5 @@
 import { Currency } from '../database/enums';
+import { type UsdtNetwork, isUsdtNetwork } from '../modules/payments/usdt-network';
 
 /**
  * Widget state (`chat_data`, ≤ 1 KB) and commands (`request` data, ≤ 64 B).
@@ -56,10 +57,17 @@ export interface PayState extends Base {
   f?: 1;
 }
 
-/** Top-up: balances and amounts per currency `[currency, amounts]` (D20). */
+/**
+ * Top-up step (D20). `p` is always the full preset list: already-sent widgets ignore `v`
+ * and still render every amount from `p`.
+ * `m` — payment methods, `a` — amounts for `y` (and `r` when USDT), `c` — USDT chains.
+ */
 export interface TopUpState extends Base {
   s: 'd';
   b: Balances;
+  v: 'm' | 'a' | 'c';
+  y?: Currency;
+  r?: UsdtNetwork;
   p: [Currency, string[]][];
 }
 
@@ -86,7 +94,9 @@ export type WidgetCommand =
   | { c: 'key'; keyId: string }
   | { c: 'link'; keyId: string }
   | { c: 'topup' }
-  | { c: 'invoice'; currency: Currency; amount: string };
+  | { c: 'topupMethod'; method: 'wechat' | 'yookassa' | 'crypto' }
+  | { c: 'topupChain'; network: UsdtNetwork }
+  | { c: 'invoice'; currency: Currency; amount: string; network?: UsdtNetwork };
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const CURRENCY = Object.values(Currency).join('|');
@@ -94,21 +104,38 @@ const BUY_RE = new RegExp(`^p:(${UUID}):(${CURRENCY}):(\\d{1,9}):(\\d{1,12}(?:\\
 const PAY_RE = new RegExp(`^t:(${UUID})$`);
 const KEY_RE = new RegExp(`^k:(${UUID})$`);
 const LINK_RE = new RegExp(`^l:(${UUID})$`);
-const INVOICE_RE = new RegExp(`^d:(${CURRENCY}):(\\d{1,9}(?:\\.\\d{1,2})?)$`);
+const NETWORK = 'ton|ethereum|tron';
+const INVOICE_RE = new RegExp(`^d:(${CURRENCY}):(\\d{1,9}(?:\\.\\d{1,2})?)(?::(${NETWORK}))?$`);
+const CHAIN_RE = new RegExp(`^d:(${NETWORK})$`);
 
 /** Parses a command from the widget; `null` for anything unexpected. */
 export function parseCommand(data: string): WidgetCommand | null {
   if (data === 'h') return { c: 'home' };
   if (data === 'b') return { c: 'tariffs' };
   if (data === 'd') return { c: 'topup' };
-  let m = PAY_RE.exec(data);
+  if (data === 'd:w') return { c: 'topupMethod', method: 'wechat' };
+  if (data === 'd:y') return { c: 'topupMethod', method: 'yookassa' };
+  if (data === 'd:c') return { c: 'topupMethod', method: 'crypto' };
+  let m = CHAIN_RE.exec(data);
+  if (m && isUsdtNetwork(m[1])) return { c: 'topupChain', network: m[1] };
+  m = PAY_RE.exec(data);
   if (m) return { c: 'pay', tariffId: m[1] };
   m = KEY_RE.exec(data);
   if (m) return { c: 'key', keyId: m[1] };
   m = LINK_RE.exec(data);
   if (m) return { c: 'link', keyId: m[1] };
   m = INVOICE_RE.exec(data);
-  if (m) return { c: 'invoice', currency: m[1] as Currency, amount: m[2] };
+  if (m) {
+    const currency = m[1] as Currency;
+    const network = m[3];
+    if (currency === Currency.USDT) {
+      if (network && isUsdtNetwork(network)) {
+        return { c: 'invoice', currency, amount: m[2], network };
+      }
+    } else if (!network) {
+      return { c: 'invoice', currency, amount: m[2] };
+    }
+  }
   m = BUY_RE.exec(data);
   if (m) {
     return {

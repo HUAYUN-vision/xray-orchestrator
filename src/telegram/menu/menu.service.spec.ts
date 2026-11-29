@@ -21,7 +21,7 @@ describe('MenuService', () => {
 
   it('home: balances, keys as buttons, buy / top-up / language', async () => {
     const v = await view({ s: 'h', n: 1, b, k: [[K, exp, 1]], f: 1 });
-    expect(v.text).toContain('150.00 ₽ · 0.00 ¥ · 2.41 USDT');
+    expect(v.text).toContain('150.00 ₽ · 0.00 ¥ · 2.41 $');
     expect(buttons(v)[0].text).toBe('🟢 11111111 · до 31.12.2026');
     expect(data(v)).toEqual([`k:${K}`, 'b', 'd', 'g']);
   });
@@ -48,7 +48,7 @@ describe('MenuService', () => {
       f: 1,
     });
     expect(data(v)).toEqual([`p:${T}:usdt:7:2.41`, 'd', 'b']);
-    expect(v.text).toContain('199.00 ₽ · 2.41 USDT');
+    expect(v.text).toContain('199.00 ₽ · 2.41 $');
   });
 
   it('key: subscription link in the text with a copy button', async () => {
@@ -63,29 +63,52 @@ describe('MenuService', () => {
     expect(data(v)).toEqual(['h']);
   });
 
-  it('top-up: amounts by currency, at most 4 per row, then custom amount per currency', async () => {
-    const v = await view({
+  it('top-up: payment methods, then amounts, then a chain for crypto', async () => {
+    const presets: WidgetState = {
       s: 'd',
       n: 1,
+      v: 'm',
       b,
       p: [
         [Currency.RUB, ['100', '300', '500', '1000', '5000']],
         [Currency.CNY, ['10']],
+        [Currency.USDT, ['5', '10']],
       ],
-    });
-    expect(v.reply_markup.inline_keyboard.map((r) => r.length)).toEqual([4, 1, 1, 2, 1]);
-    expect(buttons(v)[0]).toEqual({ text: '100 ₽', callback_data: 'd:rub:100' });
-    expect(data(v)).toContain('d:cny:10');
-    expect(v.reply_markup.inline_keyboard[3]).toEqual([
-      { text: '✏️ Своя сумма, ₽', callback_data: 'a:rub' },
-      { text: '✏️ Своя сумма, ¥', callback_data: 'a:cny' },
+    };
+    const methods = await view(presets);
+    expect(data(methods)).toEqual(['d:w', 'd:y', 'd:c', 'h']);
+    expect(buttons(methods).map((x) => x.text)).toEqual([
+      'WeChat (¥)',
+      'ЮKassa (₽)',
+      'Криптовалюта ($)',
+      '⬅️ Назад',
+    ]);
+
+    const yuan = await view({ ...presets, v: 'a', y: Currency.CNY });
+    expect(data(yuan)).toEqual(['d:cny:10', 'a:cny', 'd']);
+
+    const rub = await view({ ...presets, v: 'a', y: Currency.RUB });
+    expect(rub.reply_markup.inline_keyboard.map((r) => r.length)).toEqual([4, 1, 1, 1]);
+    expect(buttons(rub)[0]).toEqual({ text: '100 ₽', callback_data: 'd:rub:100' });
+    expect(data(rub)).toContain('a:rub');
+
+    const chains = await view({ ...presets, v: 'c' });
+    expect(data(chains)).toEqual(['d:ton', 'd:ethereum', 'd:tron', 'd']);
+
+    const ton = await view({ ...presets, v: 'a', y: Currency.USDT, r: 'ton' });
+    expect(data(ton)).toEqual(['d:usdt:5:ton', 'd:usdt:10:ton', 'a:usdt:ton', 'd:c']);
+    expect(buttons(ton).map((x) => x.text)).toEqual([
+      '5 $',
+      '10 $',
+      '✏️ Своя сумма, $',
+      '⬅️ Назад',
     ]);
   });
 
-  it('custom amount prompt: range in the text, back to the top-up screen', () => {
-    const v = menu.amountView(Currency.RUB, { min: '100', max: '100000' }, 'ru');
+  it('custom amount prompt: range in the text, back to the amount screen', () => {
+    const v = menu.amountView(Currency.RUB, { min: '100', max: '100000' }, 'ru', 'd:y');
     expect(v.text).toContain('от 100 ₽ до 100000 ₽');
-    expect(data(v)).toEqual(['d']);
+    expect(data(v)).toEqual(['d:y']);
   });
 
   it('language: every locale, the current one marked', () => {

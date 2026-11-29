@@ -1,15 +1,17 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import BigNumber from 'bignumber.js';
 import { InputFile } from 'grammy';
 import QRCode from 'qrcode';
-import type { Currency } from '../database/enums';
+import { Currency } from '../database/enums';
 import { UsersRepository } from '../database/repositories/users.repository';
 import { DEFAULT_LOCALE, type Locale } from '../i18n/i18n.constants';
 import { I18nService } from '../i18n/i18n.service';
 import { type PaidDeposit, TopUpError, TopUpService } from '../modules/payments/top-up.service';
+import { USDT_NETWORK_LABEL, type UsdtNetwork } from '../modules/payments/usdt-network';
 import { WidgetScreensService } from '../widget/widget-screens.service';
 import type { WidgetState } from '../widget/widget-state';
 import type { AppBot } from './bot-context';
-import { money } from './menu/format';
+import { esc, money } from './menu/format';
 import { MenuService } from './menu/menu.service';
 import { BOT } from './telegram.constants';
 
@@ -47,8 +49,11 @@ export class PaymentMessagesService implements OnModuleInit {
     target: InvoiceTarget,
     currency: Currency,
     amount: string,
+    network?: UsdtNetwork,
   ): Promise<WidgetState> {
     const { userId, chatId, locale } = target;
+    const again = (m: 'inv' | 'payerr' | 'err') =>
+      this.screens.topUpAmounts(userId, currency, network, m);
     try {
       const invoice = await this.topUps.create({
         userId,
@@ -57,6 +62,7 @@ export class PaymentMessagesService implements OnModuleInit {
         description: this.i18n.t(locale, 'topup-description'),
         // Back to the bot chat after paying on the YooKassa page.
         returnUrl: `https://t.me/${this.bot.botInfo.username}`,
+        ...(network ? { network } : {}),
         messageId: target.messageId,
         locale,
       });
@@ -65,6 +71,12 @@ export class PaymentMessagesService implements OnModuleInit {
         const png = await QRCode.toBuffer(invoice.paymentUrl, { width: 512, margin: 2 });
         await this.bot.api.sendPhoto(chatId, new InputFile(png, 'wechat-pay.png'), {
           caption: this.i18n.t(locale, 'topup-qr', { amount: sum }),
+        });
+      } else if (invoice.provider === 'usdt') {
+        const png = await QRCode.toBuffer(invoice.paymentUrl, { width: 512, margin: 2 });
+        await this.bot.api.sendPhoto(chatId, new InputFile(png, 'usdt-pay.png'), {
+          caption: this.cryptoCaption(locale, invoice, sum),
+          parse_mode: 'HTML',
         });
       } else {
         await this.bot.api.sendMessage(chatId, this.i18n.t(locale, 'topup-link', { amount: sum }), {
@@ -75,15 +87,50 @@ export class PaymentMessagesService implements OnModuleInit {
           },
         });
       }
-      return await this.screens.topUp(userId, 'inv');
+      return await again('inv');
     } catch (err) {
       if (err instanceof TopUpError) {
         this.logger.warn(`Top-up for user ${userId} failed: ${err.message}`);
-        return this.screens.topUp(userId, 'payerr');
+        return again('payerr');
       }
       this.logger.error(`Top-up for user ${userId} failed: ${String(err)}`);
-      return this.screens.topUp(userId, 'err');
+      return again('err');
     }
+  }
+
+  /** QR caption: network, the exact amount when it has a tail, address and TON comment. */
+  private cryptoCaption(
+    locale: InvoiceTarget['locale'],
+    invoice: {
+      amount: string;
+      network?: UsdtNetwork;
+      payAmount?: string;
+      payAddress?: string;
+      memo?: string;
+    },
+    sum: string,
+  ): string {
+    const network = invoice.network ? USDT_NETWORK_LABEL[invoice.network] : 'USDT';
+    const lines = [esc(this.i18n.t(locale, 'topup-crypto', { amount: sum, network }))];
+    if (invoice.payAmount && !new BigNumber(invoice.payAmount).eq(invoice.amount)) {
+      lines.push(
+        esc(
+          this.i18n.t(locale, 'topup-crypto-exact', {
+            amount: money(invoice.payAmount, Currency.USDT),
+          }),
+        ),
+      );
+    }
+    if (invoice.payAddress) {
+      const label = esc(this.i18n.t(locale, 'topup-crypto-address'));
+      lines.push(`${label} <code>${esc(invoice.payAddress)}</code>`);
+    }
+    if (invoice.memo) {
+      lines.push(
+        `${esc(this.i18n.t(locale, 'topup-crypto-memo'))} <code>${esc(invoice.memo)}</code>`,
+      );
+    }
+    return lines.join('\n');
   }
 
   private async onPaid(deposit: PaidDeposit): Promise<void> {

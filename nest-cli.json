@@ -19,6 +19,10 @@
         "watchAssets": true
       },
       {
+        "include": "telegram/profile/**/*.jpg",
+        "watchAssets": true
+      },
+      {
         "include": "widget/**/*.html",
         "watchAssets": true
       }

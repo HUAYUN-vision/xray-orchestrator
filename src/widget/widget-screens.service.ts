@@ -10,6 +10,7 @@ import { KeyPurchaseError, KeyPurchaseService } from '../modules/keys/key-purcha
 import { RatesUnavailableError } from '../modules/rates/exchange-rates.service';
 import { SubscriptionService } from '../modules/subscription/subscription.service';
 import { TopUpService } from '../modules/payments/top-up.service';
+import type { UsdtNetwork } from '../modules/payments/usdt-network';
 import type {
   Balances,
   HomeState,
@@ -62,6 +63,14 @@ export class WidgetScreensService {
         case 'topup':
         case 'invoice':
           return await this.topUp(userId);
+        case 'topupMethod':
+          if (cmd.method === 'crypto') return await this.topUpChains(userId);
+          return await this.topUpAmounts(
+            userId,
+            cmd.method === 'wechat' ? Currency.CNY : Currency.RUB,
+          );
+        case 'topupChain':
+          return await this.topUpAmounts(userId, Currency.USDT, cmd.network);
       }
     } catch (err) {
       this.logger.error(`Widget command ${cmd.c} failed for user ${userId}: ${String(err)}`);
@@ -85,12 +94,40 @@ export class WidgetScreensService {
     };
   }
 
-  /** Top-up screen; with top-up off, home with "payerr". */
+  /** Payment methods; with top-up off, home with "payerr". */
   async topUp(userId: string, m?: WidgetMessage): Promise<TopUpState | HomeState> {
+    const state = await this.topUpBase(userId, m);
+    return state ?? this.home(userId, 'payerr');
+  }
+
+  /** Amount buttons for one method. USDT needs a chain. Unknown method → methods. */
+  async topUpAmounts(
+    userId: string,
+    currency: Currency,
+    network?: UsdtNetwork,
+    m?: WidgetMessage,
+  ): Promise<TopUpState | HomeState> {
+    const state = await this.topUpBase(userId, m);
+    if (!state) return this.home(userId, 'payerr');
+    const offered = state.p.some(([c]) => c === currency);
+    const chainOk = (currency === Currency.USDT) === Boolean(network);
+    if (!offered || !chainOk) return state;
+    return { ...state, v: 'a', y: currency, ...(network ? { r: network } : {}) };
+  }
+
+  /** USDT chains; without USDT presets, the method list. */
+  async topUpChains(userId: string, m?: WidgetMessage): Promise<TopUpState | HomeState> {
+    const state = await this.topUpBase(userId, m);
+    if (!state) return this.home(userId, 'payerr');
+    if (!state.p.some(([c]) => c === Currency.USDT)) return state;
+    return { ...state, v: 'c' };
+  }
+
+  private async topUpBase(userId: string, m?: WidgetMessage): Promise<TopUpState | null> {
     const presets = this.topUps.presets();
-    if (presets.length === 0) return this.home(userId, 'payerr');
+    if (presets.length === 0) return null;
     const account = await this.balances.findByUserId(userId);
-    return { s: 'd', n: Date.now(), m, b: balances(account), p: presets };
+    return { s: 'd', n: Date.now(), m, v: 'm', b: balances(account), p: presets };
   }
 
   private topUpFlag(): 1 | undefined {

@@ -49,7 +49,7 @@
       var W = window.TelegramWidget,
         L = __I18N__,
         A = document.getElementById('a');
-      var C = { rub: '₽', cny: '¥', usdt: 'USDT' };
+      var C = { rub: '₽', cny: '¥', usdt: '$' };
       // Messages that report success; the rest are shown as errors.
       var OK = { ok: 1, link: 1, inv: 1, dep: 1 };
       var S = null,
@@ -141,28 +141,53 @@
           h += btn(L.buy, 'b');
           if (s.f) h += btn(L.topup, 'd');
         } else if (s.s === 'd') {
-          h +=
-            '<h4>' +
-            L['topup-title'] +
-            '</h4>' +
-            bal(s.b) +
-            '<p class="mut">' +
-            L['topup-hint'] +
-            '</p>';
-          h += s.p
-            .map(function (p) {
-              return (
-                '<div class="row">' +
-                p[1]
-                  .map(function (a) {
-                    return btn(a + ' ' + C[p[0]], 'd:' + p[0] + ':' + a);
-                  })
-                  .join('') +
-                '</div>'
-              );
-            })
-            .join('');
-          h += btn(L.back, 'h');
+          h += '<h4>' + L['topup-title'] + '</h4>' + bal(s.b);
+          if (s.v === 'a' && s.y) {
+            var am = [],
+              i;
+            for (i = 0; i < s.p.length; i++) if (s.p[i][0] === s.y) am = s.p[i][1];
+            h += '<p class="mut">' + L['topup-amount'] + '</p><div class="row">';
+            h += am
+              .map(function (a) {
+                return btn(a + ' ' + C[s.y], 'd:' + s.y + ':' + a + (s.r ? ':' + s.r : ''));
+              })
+              .join('');
+            h += '</div>' + btn(L.back, s.r ? 'd:c' : 'd');
+          } else if (s.v === 'c') {
+            h +=
+              '<p class="mut">' +
+              L['topup-chain'] +
+              '</p>' +
+              btn('TON', 'd:ton') +
+              btn('Ethereum', 'd:ethereum') +
+              btn('TRON', 'd:tron') +
+              btn(L.back, 'd');
+          } else if (s.v === 'm') {
+            var has = {},
+              j;
+            for (j = 0; j < s.p.length; j++) has[s.p[j][0]] = 1;
+            h += '<p class="mut">' + L['topup-method'] + '</p>';
+            if (has.cny) h += btn(L['topup-wechat'], 'd:w');
+            if (has.rub) h += btn(L['topup-yookassa'], 'd:y');
+            if (has.usdt) h += btn(L['topup-crypto'], 'd:c');
+            h += btn(L.back, 'h');
+          } else {
+            h += '<p class="mut">' + L['topup-hint'] + '</p>';
+            h += s.p
+              .map(function (p) {
+                return (
+                  '<div class="row">' +
+                  p[1]
+                    .map(function (a) {
+                      return btn(a + ' ' + C[p[0]], 'd:' + p[0] + ':' + a);
+                    })
+                    .join('') +
+                  '</div>'
+                );
+              })
+              .join('');
+            h += btn(L.back, 'h');
+          }
         } else if (s.s === 'b') {
           h += '<h4>' + L.tariffs + '</h4>';
           h += s.t.length

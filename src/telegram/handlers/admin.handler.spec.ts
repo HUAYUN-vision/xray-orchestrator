@@ -229,7 +229,8 @@ describe('AdminHandler', () => {
   it('init sets the admin menu in each admin chat, in their language', async () => {
     users.findByIds.mockResolvedValue([{ id: ADMIN, telegramId: 42, language: 'en' }]);
     const setMyCommands = jest.fn().mockResolvedValue(true);
-    await handler.init({ api: { setMyCommands } } as never);
+    const getMyCommands = jest.fn().mockResolvedValue([]);
+    await handler.init({ api: { setMyCommands, getMyCommands } } as never);
     expect(users.findByIds).toHaveBeenCalledWith([ADMIN]);
     const [commands, opts] = setMyCommands.mock.calls[0] as [
       { command: string; description: string }[],

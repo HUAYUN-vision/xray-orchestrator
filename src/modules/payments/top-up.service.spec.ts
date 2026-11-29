@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { AppConfigService } from '../../config/app-config.service';
 import { Currency, TransactionStatus } from '../../database/enums';
 import { PaymentsError } from './payments.client';
-import { TopUpError, TopUpService } from './top-up.service';
+import { TopUpService } from './top-up.service';
 
 const DEP = '0b3f2c1e-8a7d-4c3b-9e2f-1a2b3c4d5e6f';
 const env: Record<string, unknown> = {
@@ -10,10 +10,13 @@ const env: Record<string, unknown> = {
   GLOBAL_PREFIX: 'api',
   TOPUP_PRESETS_RUB: ['100', '300'],
   TOPUP_PRESETS_CNY: ['10'],
+  TOPUP_PRESETS_USDT: ['5', '10'],
   TOPUP_MIN_RUB: '100',
   TOPUP_MAX_RUB: '100000',
   TOPUP_MIN_CNY: '10',
   TOPUP_MAX_CNY: '10000',
+  TOPUP_MIN_USDT: '1',
+  TOPUP_MAX_USDT: '10000',
 };
 const config = { get: (k: string) => env[k] } as unknown as AppConfigService;
 
@@ -76,6 +79,7 @@ describe('TopUpService', () => {
     expect(service.presets()).toEqual([
       [Currency.RUB, ['100', '300']],
       [Currency.CNY, ['10']],
+      [Currency.USDT, ['5', '10']],
     ]);
     client.enabled = false;
     expect(service.presets()).toEqual([]);
@@ -127,23 +131,60 @@ describe('TopUpService', () => {
       expect(res.amount).toBe('1500.5');
     });
 
-    it('limits: per offered currency; none for USDT or with payments off', () => {
+    it('limits: per offered currency; none when payments are off', () => {
       expect(service.limits(Currency.RUB)).toEqual({ min: '100', max: '100000' });
       expect(service.limits(Currency.CNY)).toEqual({ min: '10', max: '10000' });
-      expect(service.limits(Currency.USDT)).toBeNull();
+      expect(service.limits(Currency.USDT)).toEqual({ min: '1', max: '10000' });
       client.enabled = false;
       expect(service.limits(Currency.RUB)).toBeNull();
     });
 
-    it('out-of-range amounts and unsupported currencies are rejected', async () => {
+    it('USDT goes to the chosen chain, without returnUrl', async () => {
+      client.createInvoice.mockResolvedValue(
+        invoice({
+          provider: 'usdt',
+          currency: 'USDT',
+          amount: 10,
+          paymentUrl: 'ton://transfer/UQ',
+          network: 'ton',
+          payAddress: 'UQ',
+          memo: 'memo1',
+        }),
+      );
+      const res = await service.create({
+        ...req,
+        currency: Currency.USDT,
+        amount: '10',
+        network: 'ton',
+      });
+      expect(client.createInvoice).toHaveBeenCalledWith(
+        expect.objectContaining({ provider: 'usdt', amount: 10, network: 'ton' }),
+      );
+      expect(client.createInvoice.mock.calls[0][0]).not.toHaveProperty('returnUrl');
+      expect(balances.createDeposit).toHaveBeenCalledWith(
+        expect.objectContaining({ meta: expect.objectContaining({ network: 'ton' }) as object }),
+      );
+      expect(res).toMatchObject({
+        provider: 'usdt',
+        network: 'ton',
+        payAddress: 'UQ',
+        memo: 'memo1',
+      });
+    });
+
+    it('USDT without a chain is rejected', async () => {
+      await expect(
+        service.create({ ...req, currency: Currency.USDT, amount: '10' }),
+      ).rejects.toMatchObject({ reason: 'amount' });
+      expect(balances.createDeposit).not.toHaveBeenCalled();
+    });
+
+    it('out-of-range amounts are rejected', async () => {
       for (const amount of ['99', '100001', '150.555', 'abc']) {
         await expect(service.create({ ...req, amount })).rejects.toMatchObject({
           reason: 'amount',
         });
       }
-      await expect(
-        service.create({ ...req, currency: Currency.USDT, amount: '10' }),
-      ).rejects.toBeInstanceOf(TopUpError);
       expect(balances.createDeposit).not.toHaveBeenCalled();
     });
 
@@ -198,6 +239,7 @@ describe('TopUpService', () => {
       ['amount', { amount: 3000 }],
       ['currency', { currency: 'CNY' }],
       ['provider', { provider: 'wechat' }],
+      ['network', { network: 'ton' }],
     ])('never credits a mismatched %s', async (_name, over) => {
       await service.handleCallback({ event: 'invoice.paid', invoice: invoice(over) as never });
       expect(balances.completeDeposit).not.toHaveBeenCalled();

@@ -69,7 +69,7 @@ export class WidgetHandler implements BotHandler {
         messageId: query.message_id,
         locale: ctx.locale,
       };
-      state = await this.payments.sendInvoice(target, cmd.currency, cmd.amount);
+      state = await this.payments.sendInvoice(target, cmd.currency, cmd.amount, cmd.network);
     } else {
       state = await this.screens.execute(ctx.user.id, cmd);
     }

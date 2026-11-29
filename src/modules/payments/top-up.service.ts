@@ -10,12 +10,20 @@ import {
   PaymentsClient,
   PaymentsError,
 } from './payments.client';
+import { type UsdtNetwork, isUsdtNetwork } from './usdt-network';
 
 /** Each top-up currency has exactly one provider at payments-service. */
 const PROVIDERS: Partial<Record<Currency, { provider: PaymentProvider; currency: string }>> = {
   [Currency.RUB]: { provider: 'yookassa', currency: 'RUB' },
   [Currency.CNY]: { provider: 'wechat', currency: 'CNY' },
+  [Currency.USDT]: { provider: 'usdt', currency: 'USDT' },
 };
+
+const LIMITS = {
+  [Currency.RUB]: { min: 'TOPUP_MIN_RUB', max: 'TOPUP_MAX_RUB' },
+  [Currency.CNY]: { min: 'TOPUP_MIN_CNY', max: 'TOPUP_MAX_CNY' },
+  [Currency.USDT]: { min: 'TOPUP_MIN_USDT', max: 'TOPUP_MAX_USDT' },
+} as const;
 
 /** A repeated tap within this time reuses the unpaid invoice instead of creating another one. */
 const REUSE_MS = 30 * 60_000;
@@ -46,6 +54,8 @@ export interface TopUpRequest {
   description: string;
   /** Where YooKassa sends the payer back after paying (http/https/tg). */
   returnUrl?: string;
+  /** USDT chain. Required for USDT, absent for rubles and yuan. */
+  network?: UsdtNetwork;
   messageId?: number;
   locale?: string;
 }
@@ -56,6 +66,11 @@ export interface TopUpInvoice {
   currency: Currency;
   amount: string;
   paymentUrl: string;
+  network?: UsdtNetwork;
+  /** Exact transfer amount when the provider adds a tail. */
+  payAmount?: string;
+  payAddress?: string;
+  memo?: string;
 }
 
 export interface PaidDeposit {
@@ -89,6 +104,7 @@ export class TopUpService {
     const list: [Currency, string[]][] = [
       [Currency.RUB, this.config.get('TOPUP_PRESETS_RUB')],
       [Currency.CNY, this.config.get('TOPUP_PRESETS_CNY')],
+      [Currency.USDT, this.config.get('TOPUP_PRESETS_USDT')],
     ];
     return list.filter(([, amounts]) => amounts.length > 0);
   }
@@ -96,13 +112,8 @@ export class TopUpService {
   /** Range of a custom amount; `null` if the currency is not offered. */
   limits(currency: Currency): AmountLimits | null {
     if (!this.presets().some(([c]) => c === currency)) return null;
-    if (currency === Currency.RUB) {
-      return { min: this.config.get('TOPUP_MIN_RUB'), max: this.config.get('TOPUP_MAX_RUB') };
-    }
-    if (currency === Currency.CNY) {
-      return { min: this.config.get('TOPUP_MIN_CNY'), max: this.config.get('TOPUP_MAX_CNY') };
-    }
-    return null;
+    const keys = LIMITS[currency];
+    return keys ? { min: this.config.get(keys.min), max: this.config.get(keys.max) } : null;
   }
 
   /** Called after a deposit is paid (once per deposit); errors are logged, not thrown. */
@@ -114,10 +125,19 @@ export class TopUpService {
     if (!this.client.enabled) throw new TopUpError('disabled');
     const target = PROVIDERS[req.currency];
     const amount = this.acceptedAmount(req.currency, req.amount);
-    if (!target || !amount) throw new TopUpError('amount', `${req.amount} ${req.currency}`);
+    const network = req.currency === Currency.USDT ? req.network : undefined;
+    if (!target || !amount || (req.currency === Currency.USDT && !network)) {
+      throw new TopUpError('amount', `${req.amount} ${req.currency}`);
+    }
 
     const since = new Date(Date.now() - REUSE_MS);
-    const recent = await this.balances.findReusableDeposit(req.userId, req.currency, amount, since);
+    const recent = await this.balances.findReusableDeposit(
+      req.userId,
+      req.currency,
+      amount,
+      since,
+      network ?? null,
+    );
     if (recent) return this.toInvoice(recent, target.provider);
 
     const deposit = await this.balances.createDeposit({
@@ -126,6 +146,7 @@ export class TopUpService {
       amount,
       meta: {
         provider: target.provider,
+        ...(network ? { network } : {}),
         messageId: req.messageId,
         locale: req.locale,
       },
@@ -138,16 +159,31 @@ export class TopUpService {
         description: req.description.slice(0, 127),
         callbackUrl: this.callbackUrl(),
         ...(target.provider === 'yookassa' && { returnUrl: req.returnUrl }),
+        ...(network ? { network } : {}),
       });
       const paymentUrl = invoice.paymentUrl!;
-      await this.balances.updateDepositMeta(deposit.id, { paymentId: invoice.id, paymentUrl });
-      this.logger.log(`Top-up ${deposit.id}: ${amount} ${req.currency} via ${target.provider}`);
+      const payAmount = payAmountOf(invoice.payAmount);
+      await this.balances.updateDepositMeta(deposit.id, {
+        paymentId: invoice.id,
+        paymentUrl,
+        ...(payAmount ? { payAmount } : {}),
+        ...(invoice.payAddress ? { payAddress: invoice.payAddress } : {}),
+        ...(invoice.memo ? { memo: invoice.memo } : {}),
+      });
+      this.logger.log(
+        `Top-up ${deposit.id}: ${amount} ${req.currency} via ${target.provider}` +
+          (network ? ` ${network}` : ''),
+      );
       return {
         depositId: deposit.id,
         provider: target.provider,
         currency: req.currency,
         amount,
         paymentUrl,
+        ...(network ? { network } : {}),
+        ...(payAmount ? { payAmount } : {}),
+        ...(invoice.payAddress ? { payAddress: invoice.payAddress } : {}),
+        ...(invoice.memo ? { memo: invoice.memo } : {}),
       };
     } catch (err) {
       await this.balances.failDeposit(deposit.id);
@@ -183,9 +219,11 @@ export class TopUpService {
       return;
     }
     const expected = PROVIDERS[deposit.currency];
+    const orderedNetwork = networkOf(deposit.meta);
     if (
       expected?.provider !== invoice.provider ||
       expected.currency !== invoice.currency ||
+      orderedNetwork !== (invoice.network ?? null) ||
       !new BigNumber(deposit.amount).eq(invoice.amount)
     ) {
       // Never credit what was not ordered; needs a manual look.
@@ -232,12 +270,18 @@ export class TopUpService {
   }
 
   private toInvoice(deposit: Transaction, provider: PaymentProvider): TopUpInvoice {
+    const meta = (deposit.meta ?? {}) as DepositMeta;
+    const network = networkOf(meta);
     return {
       depositId: deposit.id,
       provider,
       currency: deposit.currency,
       amount: trimZeros(deposit.amount),
-      paymentUrl: (deposit.meta as DepositMeta).paymentUrl!,
+      paymentUrl: meta.paymentUrl!,
+      ...(network ? { network } : {}),
+      ...(meta.payAmount ? { payAmount: meta.payAmount } : {}),
+      ...(meta.payAddress ? { payAddress: meta.payAddress } : {}),
+      ...(meta.memo ? { memo: meta.memo } : {}),
     };
   }
 
@@ -250,4 +294,15 @@ export class TopUpService {
 /** `300.00000000` → `300`, `99.50000000` → `99.5`. */
 function trimZeros(amount: string): string {
   return new BigNumber(amount).toFixed();
+}
+
+function payAmountOf(value: number | null | undefined): string | undefined {
+  if (value == null || !Number.isFinite(value)) return undefined;
+  return new BigNumber(value).toFixed();
+}
+
+function networkOf(meta: object | null | undefined): UsdtNetwork | null {
+  if (!meta || !('network' in meta)) return null;
+  const network = meta.network;
+  return typeof network === 'string' && isUsdtNetwork(network) ? network : null;
 }

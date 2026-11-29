@@ -3,6 +3,7 @@ import BigNumber from 'bignumber.js';
 import type { NextFunction } from 'grammy';
 import { Currency } from '../../database/enums';
 import { TopUpService } from '../../modules/payments/top-up.service';
+import type { UsdtNetwork } from '../../modules/payments/usdt-network';
 import { UsersRepository } from '../../database/repositories/users.repository';
 import { I18nService } from '../../i18n/i18n.service';
 import { WidgetScreensService } from '../../widget/widget-screens.service';
@@ -11,10 +12,11 @@ import type { AppBot, BotContext } from '../bot-context';
 import type { BotHandler } from '../bot-handler.interface';
 import { money } from '../menu/format';
 import {
-  CUSTOM_AMOUNT_PREFIX,
   LANGUAGE_PREFIX,
   LANGUAGE_SCREEN,
   MenuService,
+  amountBack,
+  parseCustomAmount,
   type MenuView,
 } from '../menu/menu.service';
 import { PaymentMessagesService } from '../payment-messages.service';
@@ -27,6 +29,7 @@ const AMOUNT_INPUT_RE = /^\d{1,9}(?:[.,]\d{1,2})?$/;
 
 interface AmountPrompt {
   currency: Currency;
+  network?: UsdtNetwork;
   chatId: number;
   messageId: number;
   until: number;
@@ -80,11 +83,9 @@ export class MenuHandler implements BotHandler {
   private async onCallback(ctx: BotContext, next: NextFunction): Promise<void> {
     const data = ctx.callbackQuery?.data ?? '';
     const isLanguage = data === LANGUAGE_SCREEN || data.startsWith(LANGUAGE_PREFIX);
-    const customCurrency = data.startsWith(CUSTOM_AMOUNT_PREFIX)
-      ? toCurrency(data.slice(CUSTOM_AMOUNT_PREFIX.length))
-      : undefined;
-    const cmd = isLanguage || customCurrency ? null : parseCommand(data);
-    if (!isLanguage && !customCurrency && !cmd) return next();
+    const custom = parseCustomAmount(data);
+    const cmd = isLanguage || custom ? null : parseCommand(data);
+    if (!isLanguage && !custom && !cmd) return next();
 
     await ctx.answerCallbackQuery().catch(() => undefined);
     const message = ctx.callbackQuery?.message;
@@ -95,17 +96,18 @@ export class MenuHandler implements BotHandler {
 
     let view: MenuView;
     try {
-      if (customCurrency) {
-        const limits = this.topUps.limits(customCurrency);
+      if (custom) {
+        const limits = this.topUps.limits(custom.currency);
         if (limits) {
           this.prune();
           this.prompts.set(userId, {
-            currency: customCurrency,
+            currency: custom.currency,
+            network: custom.network,
             chatId: message.chat.id,
             messageId: message.message_id,
             until: Date.now() + AMOUNT_WAIT_MS,
           });
-          view = this.menu.amountView(customCurrency, limits, ctx.locale);
+          view = this.menu.amountView(custom.currency, limits, ctx.locale, amountBack(custom));
         } else {
           view = await this.menu.view(await this.screens.topUp(userId), ctx.locale, userId);
         }
@@ -123,7 +125,7 @@ export class MenuHandler implements BotHandler {
             messageId: message.message_id,
             locale: ctx.locale,
           };
-          state = await this.payments.sendInvoice(target, cmd!.currency, cmd!.amount);
+          state = await this.payments.sendInvoice(target, cmd.currency, cmd.amount, cmd.network);
         } else if (cmd!.c === 'link') {
           state = await this.screens.key(userId, cmd!.keyId);
         } else {
@@ -174,7 +176,12 @@ export class MenuHandler implements BotHandler {
         messageId: prompt.messageId,
         locale: ctx.locale,
       };
-      const state = await this.payments.sendInvoice(target, prompt.currency, amount.toFixed());
+      const state = await this.payments.sendInvoice(
+        target,
+        prompt.currency,
+        amount.toFixed(),
+        prompt.network,
+      );
       view = await this.menu.view(state, ctx.locale, userId);
     } catch (err) {
       this.logger.error(`Custom top-up failed for user ${userId}: ${String(err)}`);
@@ -218,12 +225,8 @@ export class MenuHandler implements BotHandler {
 
 /** User input → amount with up to 2 decimals; spaces and the currency sign are allowed. */
 function parseAmount(text: string): BigNumber | null {
-  const clean = text.replace(/[\s\u00a0₽¥]|руб\.?|rub|cny|yuan|元/gi, '');
+  const clean = text.replace(/[\s\u00a0₽¥$]|руб\.?|rub|cny|yuan|usdt|元/gi, '');
   if (!AMOUNT_INPUT_RE.test(clean)) return null;
   const value = new BigNumber(clean.replace(',', '.'));
   return value.gt(0) ? value : null;
-}
-
-function toCurrency(code: string): Currency | undefined {
-  return (Object.values(Currency) as string[]).includes(code) ? (code as Currency) : undefined;
 }

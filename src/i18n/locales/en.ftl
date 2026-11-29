@@ -17,6 +17,19 @@ language-current =
 language-changed = Language switched to { $language }.
 language-unknown = Unknown language "{ $code }". Available: { $codes }.
 
+# Bot profile. On startup the bot compares these strings with Telegram and updates only what differs.
+# bot-name — display name, up to 64 characters.
+# bot-about — profile “About” and the link preview, up to 120 characters.
+# bot-description — text in an empty chat before the Start button, up to 512 characters.
+bot-name = Huayun VPN
+bot-about = VPN keys: balance, plans and a subscription link
+bot-description =
+    Your VPN: balance, plans and keys.
+
+    The subscription link works in Hiddify, Happ, v2rayN and v2rayNG. Sites in Russia and China open directly; the rest goes through the VPN.
+
+    Press Start to open the menu.
+
 # Command descriptions in the Telegram menu
 command-start = Start
 command-help = Help
@@ -41,6 +54,12 @@ w-copy = Get subscription link
 w-topup = Top up balance
 w-topup-title = Top-up
 w-topup-hint = The bot will send the payment link as a message. Rubles via YooKassa, yuan via WeChat Pay.
+w-topup-method = Choose how to pay
+w-topup-wechat = WeChat (¥)
+w-topup-yookassa = YooKassa (₽)
+w-topup-crypto = Cryptocurrency ($)
+w-topup-chain = Choose a blockchain
+w-topup-amount = Choose an amount or enter your own
 w-howto = Add the subscription link to Hiddify, v2rayN, v2rayNG, Streisand or FoXray. Russian and Chinese sites open directly, without VPN.
 w-m-ok = Key created
 w-m-funds = Insufficient funds
@@ -66,6 +85,10 @@ topup-description = VPN balance top-up
 topup-link = Invoice for { $amount }. Tap the button to pay. The balance is topped up automatically after payment.
 topup-pay = 💳 Pay
 topup-qr = Invoice for { $amount }. Scan the QR code in WeChat (or save the picture and open it via "Scan" in WeChat). The balance is topped up automatically after payment.
+topup-crypto = Invoice for { $amount }, network { $network }. Scan the QR in your wallet. The balance is topped up automatically after payment.
+topup-crypto-exact = Send exactly { $amount }.
+topup-crypto-address = Address:
+topup-crypto-memo = Comment:
 topup-paid = ✅ Balance topped up by { $amount }
 
 # /id is for everyone; server admin (D19), messages in HTML
