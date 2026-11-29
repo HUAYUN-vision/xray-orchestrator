@@ -10,6 +10,7 @@ import { WidgetModule } from '../widget/widget.module';
 import type { BotContext } from './bot-context';
 import type { BotHandler } from './bot-handler.interface';
 import { AdminHandler } from './handlers/admin.handler';
+import { SitesAdminHandler } from './handlers/sites-admin.handler';
 import { TariffAdminHandler } from './handlers/tariff-admin.handler';
 import { CommandsHandler } from './handlers/commands.handler';
 import { BotProfileService } from './profile/bot-profile.service';
@@ -41,6 +42,7 @@ import { WidgetApiService } from './widget-api.service';
     LanguageHandler,
     AdminHandler,
     TariffAdminHandler,
+    SitesAdminHandler,
     MenuHandler,
     WidgetHandler,
     MenuService,
@@ -56,6 +58,7 @@ import { WidgetApiService } from './widget-api.service';
         LanguageHandler,
         AdminHandler,
         TariffAdminHandler,
+        SitesAdminHandler,
         MenuHandler,
         WidgetHandler,
       ],

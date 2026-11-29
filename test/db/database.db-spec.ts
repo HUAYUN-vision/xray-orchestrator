@@ -20,6 +20,7 @@ import {
 import { InsufficientFundsError, StaleBalanceError } from '../../src/database/balance-ops';
 import { BalanceRepository } from '../../src/database/repositories/balance.repository';
 import { ServersRepository } from '../../src/database/repositories/servers.repository';
+import { SiteVisitsRepository } from '../../src/database/repositories/site-visits.repository';
 import { UserKeysRepository } from '../../src/database/repositories/user-keys.repository';
 import { UsersRepository } from '../../src/database/repositories/users.repository';
 
@@ -44,7 +45,7 @@ describe('Database (db)', () => {
 
   beforeEach(async () => {
     await dataSource.query(
-      'TRUNCATE users, balance_accounts, transactions, user_keys, tariffs, servers RESTART IDENTITY CASCADE',
+      'TRUNCATE users, balance_accounts, transactions, user_keys, tariffs, servers, user_site_hits, site_visit_batches RESTART IDENTITY CASCADE',
     );
   });
 
@@ -472,6 +473,87 @@ describe('Database (db)', () => {
         select: { id: true, apiKey: true },
       });
       expect(withKey.apiKey).toHaveLength(64);
+    });
+  });
+
+  describe('SiteVisitsRepository', () => {
+    it('upserts one host, skips an unknown key, and ignores the same batch the second time', async () => {
+      const user = await newUser();
+      const tariff = await dataSource
+        .getRepository(Tariff)
+        .save({ durationDays: 30, price: '199', currency: Currency.RUB });
+      const keyId = randomUUID();
+      const deletedId = randomUUID();
+      await dataSource.getRepository(UserKey).insert([
+        {
+          id: keyId,
+          userId: user.id,
+          tariffId: tariff.id,
+          expiresAt: new Date(Date.now() + 86_400_000),
+        },
+        {
+          id: deletedId,
+          userId: user.id,
+          tariffId: tariff.id,
+          expiresAt: new Date(Date.now() + 86_400_000),
+        },
+      ]);
+      await dataSource.getRepository(UserKey).softDelete(deletedId);
+      const server = await dataSource.getRepository(Server).save({
+        code: 'nl',
+        host: 'nl.example.com',
+        apiPort: 440,
+        apiKey: 'secret',
+      });
+      const visits = new SiteVisitsRepository(dataSource);
+      const batchId = randomUUID();
+      const seenAt = new Date('2026-11-01T00:00:00Z');
+      const entries = [
+        { userKeyId: keyId, host: 'example.com', hits: 2 },
+        { userKeyId: randomUUID(), host: 'nope.example', hits: 5 },
+        { userKeyId: deletedId, host: 'gone.example', hits: 4 },
+      ];
+
+      expect(await visits.applyBatch({ serverId: server.id, batchId, entries, seenAt })).toBe(
+        'applied',
+      );
+      expect(await visits.listHosts([keyId, deletedId], 30)).toEqual({
+        total: 1,
+        rows: [{ host: 'example.com', hits: 2, lastSeen: seenAt }],
+      });
+
+      const later = new Date('2026-11-02T00:00:00Z');
+      expect(
+        await visits.applyBatch({
+          serverId: server.id,
+          batchId,
+          entries: [{ userKeyId: keyId, host: 'example.com', hits: 9 }],
+          seenAt: later,
+        }),
+      ).toBe('duplicate');
+      expect((await visits.listHosts([keyId], 30)).rows[0]).toMatchObject({ hits: 2 });
+
+      const again = randomUUID();
+      expect(
+        await visits.applyBatch({
+          serverId: server.id,
+          batchId: again,
+          entries: [{ userKeyId: keyId, host: 'example.com', hits: 3 }],
+          seenAt: later,
+        }),
+      ).toBe('applied');
+      const row = (await visits.listHosts([keyId], 30)).rows[0];
+      expect(row).toMatchObject({ host: 'example.com', hits: 5, lastSeen: later });
+      const stored = await dataSource.query(
+        `SELECT first_seen FROM user_site_hits WHERE user_key_id = $1`,
+        [keyId],
+      );
+      expect(new Date(stored[0].first_seen as string).toISOString()).toBe(seenAt.toISOString());
+
+      await visits.markAcked(server.id, batchId, new Date('2026-11-03T00:00:00Z'));
+      expect(await visits.deleteSeenBefore(new Date('2026-11-03T00:00:00Z'))).toBe(1);
+      expect(await visits.deleteAckedBefore(new Date('2026-11-04T00:00:00Z'))).toBe(1);
+      expect(await visits.deleteAckedBefore(new Date('2026-11-04T00:00:00Z'))).toBe(0);
     });
   });
 });

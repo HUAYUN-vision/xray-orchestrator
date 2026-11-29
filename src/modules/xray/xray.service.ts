@@ -125,6 +125,21 @@ export class XrayService {
     this.paramsCache.delete(node.host);
   }
 
+  /**
+   * Visit batch waiting on the node (`pending.json`, or `current.json` moved there).
+   * `null` when the buffer is empty — that is not an error.
+   */
+  async pullVisits(node: XrayNode): Promise<string | null> {
+    const [out] = await this.client.run(node, ['bash /xray/scripts/visit-pull.sh']);
+    const text = (out ?? '').trim();
+    return text.length > 0 ? text : null;
+  }
+
+  /** Drops `pending.json` after the batch is stored. Safe to call when it is already gone. */
+  async ackVisits(node: XrayNode): Promise<void> {
+    await this.client.run(node, ['bash /xray/scripts/visit-ack.sh']);
+  }
+
   /** `vless://` link for a client on a node. */
   async buildVlessLink(node: XrayNode, clientId: string, label: string): Promise<string> {
     assertUuid(clientId);

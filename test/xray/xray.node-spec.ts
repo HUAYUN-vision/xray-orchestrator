@@ -107,6 +107,58 @@ describe('XrayService against xray-server-instance (node)', () => {
     expect(link).toMatch(new RegExp(`^vless://${id}@${node.host}:443\\?.*security=reality`));
   });
 
+  it('buffers a sniffed host until the batch is acked', async () => {
+    const id = randomUUID();
+    const visit = `2026/11/29 00:00:00.000000 from 203.0.113.9:1 accepted tcp:Example.COM.:443 [vless-in -> direct] email: ${id}`;
+    const ip = `2026/11/29 00:00:00.000000 from 203.0.113.9:1 accepted tcp:8.8.8.8:53 [vless-in -> direct] email: ${id}`;
+    const [log] = await client.run(node, [
+      `node -e 'const l=JSON.parse(require("fs").readFileSync("/xray/data/config.json","utf8")).log; process.stdout.write(l.error+" "+l.loglevel+" "+l.access)'`,
+    ]);
+    expect(log).toBe('none none /dev/shm/xray-access.log');
+
+    await client.run(node, [
+      `printf '%s\\n' '${visit}' >> /dev/shm/xray-access.log`,
+      `printf '%s\\n' '${ip}' >> /dev/shm/xray-access.log`,
+    ]);
+
+    const first = await waitBatch();
+    expect(first.entries).toEqual([{ userKeyId: id, host: 'example.com', hits: 1 }]);
+
+    const later = `2026/11/29 00:00:01.000000 from 203.0.113.9:1 accepted tcp:later.example:80 [vless-in -> direct] email: ${id}`;
+    await client.run(node, [`printf '%s\\n' '${later}' >> /dev/shm/xray-access.log`]);
+    const pending = JSON.parse((await xray.pullVisits(node)) ?? '{}') as {
+      batchId: string;
+      entries: { host: string }[];
+    };
+    expect(pending.batchId).toBe(first.batchId);
+    expect(pending.entries.map((entry) => entry.host)).toEqual(['example.com']);
+
+    await xray.ackVisits(node);
+    const next = await waitBatch();
+    expect(next.batchId).not.toBe(first.batchId);
+    expect(next.entries).toEqual([{ userKeyId: id, host: 'later.example', hits: 1 }]);
+    await xray.ackVisits(node);
+    await expect(xray.ackVisits(node)).resolves.toBeUndefined();
+    await expect(xray.pullVisits(node)).resolves.toBeNull();
+  });
+
+  async function waitBatch(): Promise<{
+    batchId: string;
+    entries: { userKeyId: string; host: string; hits: number }[];
+  }> {
+    const deadline = Date.now() + 8_000;
+    while (Date.now() < deadline) {
+      const raw = await xray.pullVisits(node);
+      if (raw)
+        return JSON.parse(raw) as {
+          batchId: string;
+          entries: { userKeyId: string; host: string; hits: number }[];
+        };
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    throw new Error('visit batch was not collected');
+  }
+
   it('generated client config (TLD/extra direct) is valid for xray', async () => {
     const config = buildXrayClientConfig({
       clientId: randomUUID(),

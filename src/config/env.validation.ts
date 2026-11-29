@@ -70,6 +70,8 @@ export const envSchema = z
 
     // Xray nodes (xray-server-instance)
     XRAY_NODE_TIMEOUT_MS: z.coerce.number().int().positive().default(8000),
+    /** How long a visited host stays in the admin list. */
+    SITE_VISIT_TTL_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
 
     // Top-up via payments-service (D20). Without URL and key, top-up is off.
     PAYMENTS_URL: z

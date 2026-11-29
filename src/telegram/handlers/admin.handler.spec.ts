@@ -244,6 +244,7 @@ describe('AdminHandler', () => {
       'server_add',
       'tariffs',
       'tariff_add',
+      'sites',
     ]);
     expect(commands[3].description).toBe('Servers (admin)');
     expect(commands[5].description).toBe('Tariffs (admin)');

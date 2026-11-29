@@ -46,6 +46,11 @@ export class UserKeysRepository {
     return this.repo.findOneBy({ id, userId });
   }
 
+  /** A key that was not deleted, in any status. */
+  findById(id: string): Promise<UserKey | null> {
+    return this.repo.findOneBy({ id });
+  }
+
   /** Keys the user sees in the list (not deleted), newest first. */
   findByUser(userId: string, limit?: number): Promise<UserKey[]> {
     return this.repo.find({ where: { userId }, order: { createdAt: 'DESC' }, take: limit });

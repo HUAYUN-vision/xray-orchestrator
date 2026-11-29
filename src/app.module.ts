@@ -8,6 +8,7 @@ import { AppConfigService } from './config/app-config.service';
 import { HealthModule } from './modules/health/health.module';
 import { KeysModule } from './modules/keys/keys.module';
 import { SubscriptionModule } from './modules/subscription/subscription.module';
+import { VisitsModule } from './modules/visits/visits.module';
 import { TelegramModule } from './telegram/telegram.module';
 
 @Module({
@@ -31,6 +32,7 @@ import { TelegramModule } from './telegram/telegram.module';
     TelegramModule,
     SubscriptionModule,
     KeysModule,
+    VisitsModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
 })

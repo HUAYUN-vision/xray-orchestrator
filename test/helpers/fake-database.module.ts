@@ -3,6 +3,7 @@ import { DatabaseHealthIndicator } from '../../src/database/database.health';
 import { BalanceRepository } from '../../src/database/repositories/balance.repository';
 import { ServersRepository } from '../../src/database/repositories/servers.repository';
 import { TariffsRepository } from '../../src/database/repositories/tariffs.repository';
+import { SiteVisitsRepository } from '../../src/database/repositories/site-visits.repository';
 import { UserKeysRepository } from '../../src/database/repositories/user-keys.repository';
 import { UsersRepository } from '../../src/database/repositories/users.repository';
 import { InMemoryUsersRepository } from './in-memory-users.repository';
@@ -27,6 +28,17 @@ const empty = () => Promise.resolve([]);
         findExpired: empty,
         findLiveIds: empty,
         findDeadIds: empty,
+        findById: none,
+      },
+    },
+    {
+      provide: SiteVisitsRepository,
+      useValue: {
+        applyBatch: () => Promise.resolve('applied'),
+        markAcked: () => Promise.resolve(),
+        listHosts: () => Promise.resolve({ total: 0, rows: [] }),
+        deleteSeenBefore: () => Promise.resolve(0),
+        deleteAckedBefore: () => Promise.resolve(0),
       },
     },
     {
@@ -40,6 +52,7 @@ const empty = () => Promise.resolve([]);
     TariffsRepository,
     ServersRepository,
     UserKeysRepository,
+    SiteVisitsRepository,
     DatabaseHealthIndicator,
   ],
 })

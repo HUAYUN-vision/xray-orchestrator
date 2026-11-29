@@ -97,6 +97,7 @@ command-servers = Серверы (админ)
 command-server_add = Добавить сервер (админ)
 command-tariffs = Тарифы (админ)
 command-tariff_add = Добавить тариф (админ)
+command-sites = Сайты (админ)
 admin-servers-title = <b>Серверы</b>
 admin-servers-empty = Серверов пока нет.
 admin-add-hint = Добавить: /server_add &lt;code&gt; &lt;host&gt; &lt;api_key&gt; [api_port]
@@ -174,6 +175,15 @@ admin-tariff-progress-list = ⏳ Обновляю список тарифов…
 admin-tariff-progress-on = ⏳ Возвращаю в продажу <b>{ $label }</b>…
 admin-tariff-progress-off = ⏳ Скрываю <b>{ $label }</b> с продажи…
 admin-tariff-progress-del = ⏳ Удаляю <b>{ $label }</b>…
+
+# Посещённые сайты (D26), только админ
+admin-sites-usage =
+    Формат: <code>/sites &lt;id&gt;</code>
+    id — users.id, telegram id или uuid ключа.
+admin-sites-unknown = Не найдено.
+admin-sites-empty = Заходов пока нет.
+admin-sites-title = <b>Сайты</b> ({ $shown } из { $total })
+admin-sites-row = <code>{ $host }</code> — { $seen }, соединений: { $hits }
 
 # Меню на кнопках (D21)
 menu-language = Язык

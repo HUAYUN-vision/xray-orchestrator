@@ -97,6 +97,7 @@ command-servers = Servers (admin)
 command-server_add = Add a server (admin)
 command-tariffs = Tariffs (admin)
 command-tariff_add = Add a tariff (admin)
+command-sites = Sites (admin)
 admin-servers-title = <b>Servers</b>
 admin-servers-empty = No servers yet.
 admin-add-hint = Add: /server_add &lt;code&gt; &lt;host&gt; &lt;api_key&gt; [api_port]
@@ -174,6 +175,15 @@ admin-tariff-progress-list = ⏳ Refreshing tariffs…
 admin-tariff-progress-on = ⏳ Putting <b>{ $label }</b> back on sale…
 admin-tariff-progress-off = ⏳ Hiding <b>{ $label }</b> from sale…
 admin-tariff-progress-del = ⏳ Deleting <b>{ $label }</b>…
+
+# Visited sites (D26), admins only
+admin-sites-usage =
+    Format: <code>/sites &lt;id&gt;</code>
+    id — a users.id, a telegram id, or a key uuid.
+admin-sites-unknown = Not found.
+admin-sites-empty = No visits yet.
+admin-sites-title = <b>Sites</b> ({ $shown } of { $total })
+admin-sites-row = <code>{ $host }</code> — { $seen }, connections: { $hits }
 
 # Button menu (D21)
 menu-language = Language

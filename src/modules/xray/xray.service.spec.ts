@@ -81,6 +81,20 @@ describe('XrayService', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it('pulls a visit batch and treats an empty buffer as nothing to store', async () => {
+    run.mockResolvedValueOnce(['{"batchId":"abc"}\n']);
+    await expect(service.pullVisits(node)).resolves.toBe('{"batchId":"abc"}');
+    expect(run.mock.calls[0][1]).toEqual(['bash /xray/scripts/visit-pull.sh']);
+
+    run.mockResolvedValueOnce(['\n']);
+    await expect(service.pullVisits(node)).resolves.toBeNull();
+  });
+
+  it('acks a visit batch with the quiet node command', async () => {
+    await service.ackVisits(node);
+    expect(run.mock.calls[0][1]).toEqual(['bash /xray/scripts/visit-ack.sh']);
+  });
+
   it('builds a vless reality link', async () => {
     const id = '0b3f2c1e-8a7d-4c3b-9e2f-1a2b3c4d5e6f';
     const link = await service.buildVlessLink(node, id, '🇳🇱 Netherlands');

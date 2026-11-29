@@ -18,7 +18,18 @@ describe('I18nService', () => {
   });
 
   it('formats every message without returning the bare key', () => {
-    const args = { name: 'N', language: 'L', list: 'X', code: 'c', codes: 'a, b' };
+    const args = {
+      name: 'N',
+      language: 'L',
+      list: 'X',
+      code: 'c',
+      codes: 'a, b',
+      host: 'example.com',
+      seen: '01.01.2026 00:00 UTC',
+      hits: 1,
+      shown: 1,
+      total: 1,
+    };
     for (const locale of SUPPORTED_LOCALES) {
       for (const key of i18n.keys(locale)) {
         expect(i18n.t(locale, key, args)).not.toBe(key);
