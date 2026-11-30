@@ -7,7 +7,7 @@ import type { TrafficRepository } from '../../database/repositories/traffic.repo
 import type { XrayService } from '../xray/xray.service';
 import { TrafficService } from './traffic.service';
 
-const KEY = '0b3f2c1e-8a7d-4c3b-9e2f-1a2b3c4d5e6f';
+const VALUE = '0b3f2c1e-8a7d-4c3b-9e2f-1a2b3c4d5e6f';
 
 function server(code: string): ServerWithKey {
   return {
@@ -57,8 +57,8 @@ describe('TrafficService', () => {
       return Promise.resolve(
         JSON.stringify({
           stat: [
-            { name: `user>>>${KEY}>>>traffic>>>uplink`, value: 3 },
-            { name: `user>>>${KEY}>>>traffic>>>downlink`, value: 9 },
+            { name: `user>>>${VALUE}>>>traffic>>>uplink`, value: 3 },
+            { name: `user>>>${VALUE}>>>traffic>>>downlink`, value: 9 },
           ],
         }),
       );
@@ -69,7 +69,7 @@ describe('TrafficService', () => {
     expect(traffic.add).toHaveBeenCalledTimes(1);
     expect(xray.queryUserTraffic).toHaveBeenCalledWith(nl, true);
     expect(traffic.add).toHaveBeenCalledWith(nl.id, '2026-12-01', [
-      { keyId: KEY, upLink: 3, downLink: 9 },
+      { keyId: VALUE, upLink: 3, downLink: 9 },
     ]);
     expect(traffic.addCumulative).not.toHaveBeenCalled();
   });
@@ -81,8 +81,8 @@ describe('TrafficService', () => {
     xray.queryUserTraffic.mockResolvedValue(
       JSON.stringify({
         stat: [
-          { name: `user>>>${KEY}>>>traffic>>>uplink`, value: 30 },
-          { name: `user>>>${KEY}>>>traffic>>>downlink`, value: 90 },
+          { name: `user>>>${VALUE}>>>traffic>>>uplink`, value: 30 },
+          { name: `user>>>${VALUE}>>>traffic>>>downlink`, value: 90 },
         ],
       }),
     );
@@ -92,7 +92,7 @@ describe('TrafficService', () => {
     expect(xray.queryUserTraffic).toHaveBeenCalledWith(nl, false);
     expect(traffic.add).not.toHaveBeenCalled();
     expect(traffic.addCumulative).toHaveBeenCalledWith(nl.id, '2026-11-30', [
-      { keyId: KEY, upLink: 30, downLink: 90 },
+      { keyId: VALUE, upLink: 30, downLink: 90 },
     ]);
   });
 
