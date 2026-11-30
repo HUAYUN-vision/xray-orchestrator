@@ -37,7 +37,7 @@ describe('buildXrayClientConfig', () => {
     });
     expect(routing.rules.at(-1)).toMatchObject({ network: 'tcp,udp', outboundTag: 'proxy' });
     expect(XRAY_DIRECT_DOMAINS).toEqual(
-      expect.arrayContaining(['domain:ru', 'domain:cn', 'domain:vk.com']),
+      expect.arrayContaining(['domain:ru', 'domain:cn', 'domain:vk.com', 'domain:apple.com']),
     );
   });
 

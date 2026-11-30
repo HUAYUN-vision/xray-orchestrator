@@ -3,7 +3,10 @@
  * cannot load those dat files inside the 50 MB Network Extension limit.
  *
  * ccTLDs cover every `.ru` / `.cn` (and IDN equivalents). Extras are services
- * hosted on other suffixes that still break when the client IP is foreign.
+ * on other suffixes where a person is logged in. Direct routing keeps the
+ * home address on that session, so the service does not see the VPN exit.
+ * Apple is direct too: `domain:apple.com` / `domain_suffix` already match the
+ * apex and every subdomain. It stays out of the RU/CN DNS groups.
  */
 
 export const RU_TLDS = ['ru', 'su', 'xn--p1ai'] as const;
@@ -20,7 +23,11 @@ export const PRIVATE_DOMAINS = [
   'arpa',
 ] as const;
 
-/** Russian services hosted off `.ru` / `.su` / `.рф`. */
+/**
+ * Russian services hosted off `.ru` / `.su` / `.рф`.
+ * Logged-in products people in Russia open often. The site then sees the
+ * client IP next to a named account.
+ */
 export const RU_EXTRA_DOMAINS = [
   'sberbank.com',
   'qiwi.com',
@@ -45,6 +52,98 @@ export const RU_EXTRA_DOMAINS = [
   '2gis.com',
   'habr.com',
   'pobeda.aero',
+  // Yandex: Disk, Taxi, Metrika, Cloud, Bank. The account is Yandex ID.
+  'yadi.sk',
+  'ya.cc',
+  'yandex.st',
+  'yandex.cloud',
+  'yandex.taxi',
+  'yandexgo.com',
+  'yandex.pro',
+  'yandex-bank.net',
+  'yastat.net',
+  'yandexmetrica.com',
+  'webvisor.com',
+  'webvisor.org',
+  'turbopages.org',
+  'naydex.net',
+  'clstorage.net',
+  'yndx.net',
+  // VK and Mail: messenger, pay, video CDN, mail storage.
+  'vk.me',
+  'vkmessenger.com',
+  'vkontakte.com',
+  'mvk.com',
+  'vk.cc',
+  'vk.link',
+  'vkpay.com',
+  'vkpay.io',
+  'vk-apps.com',
+  'ok.me',
+  'boosty.to',
+  'vk-portal.net',
+  'vkcdnservice.com',
+  'cdn-vk.net',
+  'vkuseraudio.com',
+  'vkuservideo.com',
+  'vkuserlive.net',
+  'bizmrg.com',
+  'smailru.net',
+  'vmailru.net',
+  'attachmy.com',
+  'staticmy.com',
+  'datacloudmy.com',
+  // Banks, brokers, payments. The session is tied to a person.
+  'alfabank.st',
+  'alfa.me',
+  'gazprombank.com',
+  'vtb.com',
+  'tochka.com',
+  'home.bank',
+  'tinkoff-group.com',
+  'tbank-online.com',
+  'tinkoffmobile.com',
+  'tinkoff.ai',
+  't-finance.group',
+  't.finance',
+  'koshelek.app',
+  'koronapay.com',
+  'moex.com',
+  'best2pay.net',
+  'rbsgate.com',
+  'spasibo.digital',
+  'sberauto.com',
+  'sbercloud.tech',
+  'megamarket.tech',
+  'zvuk.com',
+  'giga.chat',
+  // Marketplaces. Orders and payments sit on the account.
+  'ozon.com',
+  'ozonusercontent.com',
+  'avito.com',
+  'paywb.com',
+  'wbcontent.net',
+  'wibes.com',
+  // Operators and everyday services with a personal account.
+  'megafon.com',
+  'megafon.cloud',
+  'mts-ws.net',
+  'dbo-dengi.online',
+  'o7.com',
+  'cdek.shopping',
+  'whoosh.bike',
+  'renins.com',
+  'emias.info',
+  // Antivirus and bank anti-fraud. They see the device and the exit address.
+  'kaspersky.com',
+  'kaspersky-labs.com',
+  'drweb.com',
+  'ngenix.net',
+  'group-ib.com',
+  'cert-gib.com',
+  'gibdev.net',
+  'f6.security',
+  'f6.dev',
 ] as const;
 
 /** Chinese services hosted off `.cn` / `.中国`. */
@@ -171,12 +270,74 @@ export const CN_EXTRA_DOMAINS = [
   'wangsu.com',
   'qiniu.com',
   'qiniucdn.com',
+  // Accounts and CDNs of the same apps, on suffixes the list did not cover.
+  // People in Russia open AliExpress and these Chinese apps while the VPN is on.
+  'weiyun.com',
+  'qqmail.com',
+  'foxmail.com',
+  'wegame.com',
+  'cainiao.com',
+  'alimama.com',
+  'taobaocdn.com',
+  'antfin.com',
+  'aliexpress.com',
+  'zijieapi.com',
+  'volcengine.com',
+  'volces.com',
+  'huoshan.com',
+  'amemv.com',
+  'douyincdn.com',
+  'iesdouyin.com',
+  'gifshow.com',
+  'yximgs.com',
+  'ksapisrv.com',
+  'kwimgs.com',
+  'xhslink.com',
+  'b23.tv',
+  'biligame.com',
+  'baidubce.com',
+  '126.com',
+  '127.net',
+  'yeah.net',
+  'youdao.com',
+  '163yun.com',
+  'jdcloud.com',
+  'jdpay.com',
+  'pddpic.com',
+  'sina.com',
+  'sinaimg.com',
+  'pps.tv',
+  'qiyi.com',
+  'vmall.com',
+  'dbank.com',
+  'dbankcloud.com',
+  'hihonor.com',
+  'vivo.com',
+  // Banks, UnionPay merchants, carriers. A payment session names the person.
+  'icbc.com',
+  'bankofchina.com',
+  'psbc.com',
+  'citicbank.com',
+  'cebbank.com',
+  'pingan.com',
+  'chinapay.com',
+  'chinaums.com',
+  'chinatelecom.com',
+  'chinaunicom.com',
 ] as const;
+
+/** `apple.com` and every subdomain. Other Apple suffixes are not included. */
+export const APPLE_DOMAINS = ['apple.com'] as const;
 
 export const RU_DIRECT_DOMAINS = [...RU_TLDS, ...RU_EXTRA_DOMAINS];
 export const CN_DIRECT_DOMAINS = [...CN_TLDS, ...CN_EXTRA_DOMAINS];
 
-export const ALL_DIRECT_DOMAINS = [...RU_DIRECT_DOMAINS, ...CN_DIRECT_DOMAINS, ...PRIVATE_DOMAINS];
+export const ALL_DIRECT_DOMAINS = [
+  ...RU_DIRECT_DOMAINS,
+  ...CN_DIRECT_DOMAINS,
+  ...APPLE_DOMAINS,
+  ...PRIVATE_DOMAINS,
+];
 
 /** Xray: `domain:example.com` matches the name and every subdomain. */
 export function asXrayDomains(names: readonly string[]): string[] {

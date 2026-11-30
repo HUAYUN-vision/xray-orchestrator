@@ -1,10 +1,13 @@
 import {
   ALL_DIRECT_DOMAINS,
+  APPLE_DOMAINS,
   asSingboxSuffixes,
   asXrayDomains,
+  CN_DIRECT_DOMAINS,
   CN_EXTRA_DOMAINS,
   CN_TLDS,
   PRIVATE_DOMAINS,
+  RU_DIRECT_DOMAINS,
   RU_EXTRA_DOMAINS,
   RU_TLDS,
 } from './direct-domains';
@@ -59,5 +62,43 @@ describe('direct-domains', () => {
     expect(covered('api.xiaojukeji.com')).toBe(true);
     expect(covered('api.udache.com')).toBe(true);
     expect(covered('api.didi.cn')).toBe(true);
+  });
+
+  it('sends popular logged-in RU and CN services direct', () => {
+    const names = new Set(ALL_DIRECT_DOMAINS);
+    const covered = (host: string): boolean =>
+      [...names].some((name) => host === name || host.endsWith(`.${name}`));
+
+    expect(covered('id.tbank-online.com')).toBe(true);
+    expect(covered('passport.yandex.com')).toBe(true);
+    expect(covered('disk.yadi.sk')).toBe(true);
+    expect(covered('mc.webvisor.com')).toBe(true);
+    expect(covered('ksn.kaspersky.com')).toBe(true);
+    expect(covered('api.group-ib.com')).toBe(true);
+    expect(covered('lk.emias.info')).toBe(true);
+    expect(covered('www.ozon.com')).toBe(true);
+    expect(covered('paywb.com')).toBe(true);
+    expect(covered('gosuslugi.ru')).toBe(true);
+
+    expect(covered('www.aliexpress.com')).toBe(true);
+    expect(covered('weiyun.com')).toBe(true);
+    expect(covered('api.cainiao.com')).toBe(true);
+    expect(covered('www.icbc.com')).toBe(true);
+    expect(covered('www.pingan.com')).toBe(true);
+  });
+
+  it('sends apple.com and its subdomains direct, outside RU/CN DNS lists', () => {
+    const names = new Set(ALL_DIRECT_DOMAINS);
+    const covered = (host: string): boolean =>
+      [...names].some((name) => host === name || host.endsWith(`.${name}`));
+
+    expect(APPLE_DOMAINS).toEqual(['apple.com']);
+    expect(covered('apple.com')).toBe(true);
+    expect(covered('www.apple.com')).toBe(true);
+    expect(covered('captive.apple.com')).toBe(true);
+    expect(RU_DIRECT_DOMAINS).not.toContain('apple.com');
+    expect(CN_DIRECT_DOMAINS).not.toContain('apple.com');
+    expect(asXrayDomains(APPLE_DOMAINS)).toEqual(['domain:apple.com']);
+    expect(asSingboxSuffixes(APPLE_DOMAINS)).toEqual(['apple.com']);
   });
 });
