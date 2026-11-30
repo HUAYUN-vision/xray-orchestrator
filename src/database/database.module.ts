@@ -9,6 +9,7 @@ import { BalanceRepository } from './repositories/balance.repository';
 import { ServersRepository } from './repositories/servers.repository';
 import { TariffsRepository } from './repositories/tariffs.repository';
 import { SiteVisitsRepository } from './repositories/site-visits.repository';
+import { TrafficRepository } from './repositories/traffic.repository';
 import { UserKeysRepository } from './repositories/user-keys.repository';
 import { UsersRepository } from './repositories/users.repository';
 
@@ -19,6 +20,7 @@ const REPOSITORIES = [
   ServersRepository,
   UserKeysRepository,
   SiteVisitsRepository,
+  TrafficRepository,
 ];
 
 /**

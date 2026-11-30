@@ -21,6 +21,7 @@ import { InsufficientFundsError, StaleBalanceError } from '../../src/database/ba
 import { BalanceRepository } from '../../src/database/repositories/balance.repository';
 import { ServersRepository } from '../../src/database/repositories/servers.repository';
 import { SiteVisitsRepository } from '../../src/database/repositories/site-visits.repository';
+import { TrafficRepository } from '../../src/database/repositories/traffic.repository';
 import { UserKeysRepository } from '../../src/database/repositories/user-keys.repository';
 import { UsersRepository } from '../../src/database/repositories/users.repository';
 
@@ -45,7 +46,7 @@ describe('Database (db)', () => {
 
   beforeEach(async () => {
     await dataSource.query(
-      'TRUNCATE users, balance_accounts, transactions, user_keys, tariffs, servers, user_site_hits, user_key_ips, user_key_subscription_ips, site_visit_batches RESTART IDENTITY CASCADE',
+      'TRUNCATE users, balance_accounts, transactions, user_keys, tariffs, servers, user_site_hits, user_key_ips, user_key_subscription_ips, site_visit_batches, traffics, traffic_counters RESTART IDENTITY CASCADE',
     );
   });
 
@@ -733,6 +734,137 @@ describe('Database (db)', () => {
       expect((await visits.listSubscriptions([keyId], 30)).rows.map((row) => row.ip)).toEqual([
         '198.51.100.20',
       ]);
+    });
+  });
+
+  describe('TrafficRepository', () => {
+    it('adds bytes to the same day and opens a new row for another day', async () => {
+      const user = await newUser();
+      const tariff = await dataSource
+        .getRepository(Tariff)
+        .save({ durationDays: 30, price: '199', currency: Currency.RUB });
+      const keyId = randomUUID();
+      const deletedId = randomUUID();
+      await dataSource.getRepository(UserKey).insert([
+        {
+          id: keyId,
+          userId: user.id,
+          tariffId: tariff.id,
+          expiresAt: new Date(Date.now() + 86_400_000),
+        },
+        {
+          id: deletedId,
+          userId: user.id,
+          tariffId: tariff.id,
+          expiresAt: new Date(Date.now() + 86_400_000),
+        },
+      ]);
+      await dataSource.getRepository(UserKey).softDelete(deletedId);
+      const server = await dataSource.getRepository(Server).save({
+        code: 'tr',
+        host: 'tr.example.com',
+        apiPort: 440,
+        apiKey: 'secret',
+      });
+      const other = await dataSource.getRepository(Server).save({
+        code: 'tr2',
+        host: 'tr2.example.com',
+        apiPort: 440,
+        apiKey: 'secret',
+      });
+      const traffic = new TrafficRepository(dataSource);
+
+      expect(
+        await traffic.add(server.id, '2026-11-30', [
+          { keyId, upLink: 10, downLink: 20 },
+          { keyId: randomUUID(), upLink: 1, downLink: 1 },
+          { keyId: deletedId, upLink: 5, downLink: 5 },
+          { keyId, upLink: 1, downLink: 2 },
+          { keyId: keyId, upLink: 0, downLink: 0 },
+        ]),
+      ).toBe(1);
+      expect(await traffic.add(server.id, '2026-11-30', [{ keyId, upLink: 3, downLink: 4 }])).toBe(
+        1,
+      );
+      expect(await traffic.add(other.id, '2026-11-30', [{ keyId, upLink: 7, downLink: 8 }])).toBe(
+        1,
+      );
+      expect(
+        await traffic.add(server.id, '2026-12-01', [{ keyId, upLink: 100, downLink: 200 }]),
+      ).toBe(1);
+
+      const rows: { server_id: string; up_link: string; down_link: string; created_at: string }[] =
+        await dataSource.query(
+          `SELECT server_id, up_link, down_link, created_at::text
+           FROM traffics WHERE key_id = $1 ORDER BY created_at, up_link`,
+          [keyId],
+        );
+      expect(rows).toEqual([
+        { server_id: other.id, up_link: '7', down_link: '8', created_at: '2026-11-30' },
+        { server_id: server.id, up_link: '14', down_link: '26', created_at: '2026-11-30' },
+        { server_id: server.id, up_link: '100', down_link: '200', created_at: '2026-12-01' },
+      ]);
+      const used = await dataSource.getRepository(UserKey).findOneByOrFail({ id: keyId });
+      expect(used.trafficUsed).toBe(26 + 8 + 200);
+      const deleted = await dataSource.getRepository(UserKey).findOne({
+        where: { id: deletedId },
+        withDeleted: true,
+      });
+      expect(deleted?.trafficUsed).toBe(0);
+    });
+
+    it('stores only the growth when the node counters are not reset', async () => {
+      const user = await newUser(9);
+      const tariff = await dataSource
+        .getRepository(Tariff)
+        .save({ durationDays: 30, price: '199', currency: Currency.RUB });
+      const keyId = randomUUID();
+      await dataSource.getRepository(UserKey).insert({
+        id: keyId,
+        userId: user.id,
+        tariffId: tariff.id,
+        expiresAt: new Date(Date.now() + 86_400_000),
+      });
+      const server = await dataSource.getRepository(Server).save({
+        code: 'abs',
+        host: 'abs.example.com',
+        apiPort: 440,
+        apiKey: 'secret',
+      });
+      const traffic = new TrafficRepository(dataSource);
+
+      expect(
+        await traffic.addCumulative(server.id, '2026-11-30', [
+          { keyId, upLink: 100, downLink: 200 },
+          { keyId: randomUUID(), upLink: 9, downLink: 9 },
+        ]),
+      ).toBe(1);
+      expect(
+        await traffic.addCumulative(server.id, '2026-11-30', [
+          { keyId, upLink: 100, downLink: 200 },
+        ]),
+      ).toBe(0);
+      expect(
+        await traffic.addCumulative(server.id, '2026-11-30', [
+          { keyId, upLink: 140, downLink: 250 },
+        ]),
+      ).toBe(1);
+      expect(
+        await traffic.addCumulative(server.id, '2026-11-30', [{ keyId, upLink: 5, downLink: 7 }]),
+      ).toBe(1);
+
+      const rows: { up_link: string; down_link: string }[] = await dataSource.query(
+        `SELECT up_link, down_link FROM traffics WHERE key_id = $1`,
+        [keyId],
+      );
+      expect(rows).toEqual([{ up_link: '145', down_link: '257' }]);
+      const used = await dataSource.getRepository(UserKey).findOneByOrFail({ id: keyId });
+      expect(used.trafficUsed).toBe(257);
+      const counter: { up_link: string; down_link: string }[] = await dataSource.query(
+        `SELECT up_link, down_link FROM traffic_counters WHERE key_id = $1`,
+        [keyId],
+      );
+      expect(counter).toEqual([{ up_link: '5', down_link: '7' }]);
     });
   });
 });

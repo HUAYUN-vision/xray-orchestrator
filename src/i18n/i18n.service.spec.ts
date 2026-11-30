@@ -29,6 +29,9 @@ describe('I18nService', () => {
       hits: 1,
       shown: 1,
       total: 1,
+      used: '1 GB',
+      limit: '100 GB',
+      traffic: '1 GB of 100 GB',
     };
     for (const locale of SUPPORTED_LOCALES) {
       for (const key of i18n.keys(locale)) {

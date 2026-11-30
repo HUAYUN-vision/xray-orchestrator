@@ -52,9 +52,19 @@ describe('MenuService', () => {
   });
 
   it('key: subscription link in the text with a copy button', async () => {
-    const v = await view({ s: 'k', n: 1, i: K, e: exp, a: 1, u: 1 });
+    const v = await view({ s: 'k', n: 1, i: K, e: exp, a: 1, u: 1, tr: [0, null] });
+    expect(v.text).toContain('Трафик: 0 Б, без лимита');
     expect(v.text).toContain(`<code>${URL}</code>`);
     expect(buttons(v)[0]).toEqual({ text: i18n.t('ru', 'sub-copy'), copy_text: { text: URL } });
+  });
+
+  it('key list and screen show traffic used out of the limit', async () => {
+    const used = 1.5 * 1024 ** 3;
+    const limit = 100 * 1024 ** 3;
+    const home = await view({ s: 'h', n: 1, b, k: [[K, exp, 1, used, limit]] });
+    expect(buttons(home)[0].text).toBe('🟢 11111111 · до 31.12.2026 · 1,5 ГБ из 100 ГБ');
+    const screen = await view({ s: 'k', n: 1, i: K, e: exp, a: 1, tr: [used, limit] });
+    expect(screen.text).toContain('Трафик: 1,5 ГБ из 100 ГБ');
   });
 
   it('expired key: no link', async () => {

@@ -31,11 +31,17 @@ interface Base {
   m?: WidgetMessage;
 }
 
-/** Home: balances, keys `[id, expiresAt (unix s), active 1/0]`, `f: 1` if top-up is available. */
+/**
+ * One key on the home list: id, expiresAt (unix s), active 1/0,
+ * then bytes used and the limit (`null` — no limit). The last two are missing on old screens.
+ */
+export type HomeKey = [string, number, 0 | 1, number?, (number | null)?];
+
+/** Home: balances, keys, `f: 1` if top-up is available. */
 export interface HomeState extends Base {
   s: 'h';
   b: Balances;
-  k: [string, number, 0 | 1][];
+  k: HomeKey[];
   f?: 1;
 }
 
@@ -82,6 +88,8 @@ export interface KeyState extends Base {
   e: number;
   a: 0 | 1;
   u?: 1;
+  /** `[used bytes, limit bytes]`. `null` limit means unlimited. Missing on old screens. */
+  tr?: [number, number | null];
 }
 
 export type WidgetState = HomeState | TariffsState | PayState | KeyState | TopUpState;

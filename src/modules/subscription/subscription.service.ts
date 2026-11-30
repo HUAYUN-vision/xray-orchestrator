@@ -1,7 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { subscriptionUserInfo, trafficLine } from '../../common/traffic-text';
 import { AppConfigService } from '../../config/app-config.service';
 import { ServersRepository } from '../../database/repositories/servers.repository';
 import { UserKeysRepository } from '../../database/repositories/user-keys.repository';
+import { UsersRepository } from '../../database/repositories/users.repository';
+import { I18nService } from '../../i18n/i18n.service';
 import { buildSingboxClientConfig, type SingboxServer } from '../xray/singbox-client-config';
 import { buildXrayClientConfig } from '../xray/xray-client-config';
 import { XrayService } from '../xray/xray.service';
@@ -22,6 +25,8 @@ export interface Subscription {
   body: Record<string, unknown>[] | Record<string, unknown>;
   /** `subscription-userinfo` header value: traffic and expiry for client apps. */
   userInfo: string;
+  /** Human-readable used/limit line, in the key owner's language (D32). */
+  title: string;
 }
 
 /**
@@ -37,6 +42,8 @@ export class SubscriptionService {
   constructor(
     private readonly keys: UserKeysRepository,
     private readonly servers: ServersRepository,
+    private readonly users: UsersRepository,
+    private readonly i18n: I18nService,
     private readonly xray: XrayService,
     private readonly config: AppConfigService,
   ) {}
@@ -66,14 +73,16 @@ export class SubscriptionService {
             }),
           );
 
-    const userInfo = [
-      'upload=0',
-      `download=${key.trafficUsed}`,
-      `total=${key.trafficLimit ?? 0}`,
-      `expire=${Math.floor(key.expiresAt.getTime() / 1000)}`,
-    ].join('; ');
+    const [owner] = await this.users.findByIds([key.userId]);
+    const locale = this.i18n.resolve(owner?.language ?? undefined);
+    const userInfo = subscriptionUserInfo(
+      key.trafficUsed,
+      key.trafficLimit,
+      Math.floor(key.expiresAt.getTime() / 1000),
+    );
+    const title = trafficLine(this.i18n, locale, key.trafficUsed, key.trafficLimit);
 
-    return { body, userInfo };
+    return { body, userInfo, title };
   }
 
   /** Enabled servers with Reality params; unreachable ones are skipped. */

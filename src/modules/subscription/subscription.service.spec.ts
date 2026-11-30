@@ -1,9 +1,12 @@
 import { Logger } from '@nestjs/common';
+import { encodeProfileTitle } from '../../common/traffic-text';
 import type { AppConfigService } from '../../config/app-config.service';
 import type { Env } from '../../config/env.validation';
 import type { UserKey } from '../../database/entities';
 import type { ServersRepository } from '../../database/repositories/servers.repository';
 import type { UserKeysRepository } from '../../database/repositories/user-keys.repository';
+import type { UsersRepository } from '../../database/repositories/users.repository';
+import { I18nService } from '../../i18n/i18n.service';
 import type { XrayService } from '../xray/xray.service';
 import { SINGBOX_DIRECT_SUFFIXES } from '../xray/singbox-client-config';
 import {
@@ -16,24 +19,30 @@ import {
 import { detectFormat, SubscriptionService, serverLabel } from './subscription.service';
 
 const KEY_ID = '0b3f2c1e-8a7d-4c3b-9e2f-1a2b3c4d5e6f';
+const USER_ID = '22222222-2222-4222-8222-222222222222';
+const GIB = 1024 ** 3;
 const params = { publicKey: 'PK', serverName: 'www.cloudflare.com', port: 443, shortId: 'ab' };
 const server = (code: string) => ({ code, host: `${code}.example.com`, apiPort: 440, apiKey: 'k' });
 
 describe('SubscriptionService', () => {
   const key = {
     id: KEY_ID,
+    userId: USER_ID,
     trafficUsed: 1024,
     trafficLimit: null,
     expiresAt: new Date('2027-01-01T00:00:00Z'),
   } as UserKey;
   const findActive = jest.fn();
   const findEnabled = jest.fn();
+  const findByIds = jest.fn();
   const getRealityParams = jest.fn();
   const env: Partial<Env> = { PUBLIC_URL: 'https://bot.example.com', GLOBAL_PREFIX: 'api' };
 
   const service = new SubscriptionService(
     { findActive } as unknown as UserKeysRepository,
     { findEnabled } as unknown as ServersRepository,
+    { findByIds } as unknown as UsersRepository,
+    new I18nService(),
     { getRealityParams } as unknown as XrayService,
     { get: (k: keyof Env) => env[k] } as AppConfigService,
   );
@@ -46,6 +55,7 @@ describe('SubscriptionService', () => {
     jest.resetAllMocks();
     findActive.mockResolvedValue(key);
     findEnabled.mockResolvedValue([server('nl'), server('de')]);
+    findByIds.mockResolvedValue([{ id: USER_ID, language: null }]);
     getRealityParams.mockResolvedValue(params);
   });
 
@@ -122,9 +132,25 @@ describe('SubscriptionService', () => {
     expect(config.route.final).toBe('proxy');
   });
 
-  it('reports traffic and expiry for client apps', async () => {
+  it('reports used traffic out of the limit, in the owner language', async () => {
     const sub = await service.build(KEY_ID);
-    expect(sub!.userInfo).toBe('upload=0; download=1024; total=0; expire=1798761600');
+    expect(sub!.userInfo).toBe('upload=0; download=1024; expire=1798761600');
+    expect(sub!.title).toBe('Трафик: 1 КБ, без лимита');
+    expect(encodeProfileTitle(sub!.title)).toBe(
+      `base64:${Buffer.from(sub!.title, 'utf8').toString('base64')}`,
+    );
+
+    findActive.mockResolvedValue({
+      ...key,
+      trafficUsed: Math.round(1.5 * GIB),
+      trafficLimit: 100 * GIB,
+    });
+    findByIds.mockResolvedValue([{ id: USER_ID, language: 'en' }]);
+    const limited = await service.build(KEY_ID);
+    expect(limited!.userInfo).toBe(
+      `upload=0; download=${Math.round(1.5 * GIB)}; total=${100 * GIB}; expire=1798761600`,
+    );
+    expect(limited!.title).toBe('Traffic: 1.5 GB of 100 GB');
   });
 
   it('builds the public URL', () => {

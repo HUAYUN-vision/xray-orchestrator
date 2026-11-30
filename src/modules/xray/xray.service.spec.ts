@@ -90,6 +90,20 @@ describe('XrayService', () => {
     await expect(service.pullVisits(node)).resolves.toBeNull();
   });
 
+  it('queries user traffic and resets the node counters only when asked', async () => {
+    run.mockResolvedValueOnce(['{"stat":[]}\n']);
+    await expect(service.queryUserTraffic(node, true)).resolves.toBe('{"stat":[]}');
+    expect(run.mock.calls[0][1]).toEqual([
+      'xray api statsquery --server=127.0.0.1:10085 -reset=true 2>/dev/null',
+    ]);
+
+    run.mockResolvedValueOnce(['{"stat":[]}\n']);
+    await service.queryUserTraffic(node, false);
+    expect(run.mock.calls[1][1]).toEqual([
+      'xray api statsquery --server=127.0.0.1:10085 2>/dev/null',
+    ]);
+  });
+
   it('acks a visit batch with the quiet node command', async () => {
     await service.ackVisits(node);
     expect(run.mock.calls[0][1]).toEqual(['bash /xray/scripts/visit-ack.sh']);

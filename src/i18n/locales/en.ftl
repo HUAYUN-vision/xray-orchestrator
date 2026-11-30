@@ -22,13 +22,17 @@ language-unknown = Unknown language "{ $code }". Available: { $codes }.
 # bot-about — profile “About” and the link preview, up to 120 characters.
 # bot-description — text in an empty chat before the Start button, up to 512 characters.
 bot-name = Huayun VPN
-bot-about = VPN keys: balance, plans and a subscription link
+bot-about = A VPN for your country. Pay in ¥, ₽, crypto or Stars. 3 days free, and a real person on support.
 bot-description =
-    Your VPN: balance, plans and keys.
+    Huayun VPN adapts to the country you connect from.
 
-    The subscription link works in Hiddify, Happ, v2rayN and v2rayNG. Sites in Russia and China open directly; the rest goes through the VPN.
+    Everyday local apps and sites open directly, outside the VPN. Everything else goes through the tunnel, so banks, cards and local services keep working as usual.
 
-    Press Start to open the menu.
+    Pay in yuan, rubles, cryptocurrency or Telegram Stars. The first 3 days are free.
+
+    Support answers quickly: a real person reads your messages, not a bot.
+
+    Press Start to get a key.
 
 # Command descriptions in the Telegram menu
 command-start = Start
@@ -76,6 +80,11 @@ w-m-payerr = Top-up is unavailable now, try again later
 w-m-dep = Balance topped up
 w-m-slow = Too fast, wait a couple of seconds
 w-m-err = Something went wrong, try again
+
+# Key traffic: used out of the limit (D32)
+traffic-of = { $used } of { $limit }
+traffic-unlimited = { $used }, no limit
+key-traffic = Traffic: { $traffic }
 
 # Subscription link (a regular message: copying is blocked inside the widget)
 sub-link = Subscription link for your key. Add it to Hiddify, v2rayN, v2rayNG, Streisand or FoXray:

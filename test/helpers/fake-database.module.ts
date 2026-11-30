@@ -4,6 +4,7 @@ import { BalanceRepository } from '../../src/database/repositories/balance.repos
 import { ServersRepository } from '../../src/database/repositories/servers.repository';
 import { TariffsRepository } from '../../src/database/repositories/tariffs.repository';
 import { SiteVisitsRepository } from '../../src/database/repositories/site-visits.repository';
+import { TrafficRepository } from '../../src/database/repositories/traffic.repository';
 import { UserKeysRepository } from '../../src/database/repositories/user-keys.repository';
 import { UsersRepository } from '../../src/database/repositories/users.repository';
 import { InMemoryUsersRepository } from './in-memory-users.repository';
@@ -46,6 +47,7 @@ const empty = () => Promise.resolve([]);
         deleteAckedBefore: () => Promise.resolve(0),
       },
     },
+    { provide: TrafficRepository, useValue: { add: () => Promise.resolve(0) } },
     {
       provide: DatabaseHealthIndicator,
       useValue: { check: () => Promise.resolve({ database: { status: 'up' } }) },
@@ -58,6 +60,7 @@ const empty = () => Promise.resolve([]);
     ServersRepository,
     UserKeysRepository,
     SiteVisitsRepository,
+    TrafficRepository,
     DatabaseHealthIndicator,
   ],
 })

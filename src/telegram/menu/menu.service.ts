@@ -20,6 +20,7 @@ import type {
   WidgetMessage,
   WidgetState,
 } from '../../widget/widget-state';
+import { trafficLine, trafficRatio } from '../../common/traffic-text';
 import { date, esc, money, SYMBOL } from './format';
 
 /** Callback data of the language screen and of a language choice (`g:<code>`). */
@@ -76,11 +77,11 @@ export class MenuService {
   ) {}
 
   async view(state: WidgetState, locale: Locale, userId: string): Promise<MenuView> {
-    const t = (key: string) => this.i18n.t(locale, key);
+    const t: T = (key, args) => this.i18n.t(locale, key, args);
     let body: { lines: string[]; rows: Row[] };
     switch (state.s) {
       case 'h':
-        body = this.home(state, t);
+        body = this.home(state, t, locale);
         break;
       case 'b':
         body = this.tariffs(state, t);
@@ -92,6 +93,7 @@ export class MenuService {
         body = this.key(
           state,
           t,
+          locale,
           state.u ? await this.screens.subscriptionUrl(userId, state.i) : null,
         );
         break;
@@ -130,13 +132,13 @@ export class MenuService {
     };
   }
 
-  private home(s: HomeState, t: T) {
+  private home(s: HomeState, t: T, locale: Locale) {
     const lines = [`💰 <b>${t('w-balance')}</b>`, balances(s.b), '', `🔑 <b>${t('w-keys')}</b>`];
     if (s.k.length === 0) lines.push(`<i>${t('w-no-keys')}</i>`);
-    const rows: Row[] = s.k.map(([id, exp, active]) => [
+    const rows: Row[] = s.k.map((key) => [
       {
-        text: `${active ? '🟢' : '⚪️'} ${id.slice(0, 8)} · ${till(t, active, exp)}`,
-        callback_data: `k:${id}`,
+        text: keyButton(t, locale, this.i18n, key),
+        callback_data: `k:${key[0]}`,
       },
     ]);
     rows.push([{ text: `🛒 ${t('w-buy')}`, callback_data: 'b' }]);
@@ -179,8 +181,9 @@ export class MenuService {
     return { lines, rows };
   }
 
-  private key(s: KeyState, t: T, url: string | null) {
+  private key(s: KeyState, t: T, locale: Locale, url: string | null) {
     const lines = [`🔑 <b>${s.i.slice(0, 8)}</b>`, till(t, s.a, s.e)];
+    if (s.tr) lines.push(esc(trafficLine(this.i18n, locale, s.tr[0], s.tr[1])));
     const rows: Row[] = [];
     if (url) {
       lines.push('', t('w-howto'), '', `<code>${esc(url)}</code>`);
@@ -269,7 +272,18 @@ export class MenuService {
   }
 }
 
-type T = (key: string) => string;
+type T = (key: string, args?: Record<string, string>) => string;
+
+/** Telegram rejects an inline button whose text is longer than 64 characters. */
+const BUTTON_TEXT_MAX = 64;
+
+function keyButton(t: T, locale: Locale, i18n: I18nService, key: HomeState['k'][number]): string {
+  const [id, exp, active, used, limit] = key;
+  const base = `${active ? '🟢' : '⚪️'} ${id.slice(0, 8)} · ${till(t, active, exp)}`;
+  if (used === undefined) return base;
+  const withTraffic = `${base} · ${trafficRatio(i18n, locale, used, limit ?? null)}`;
+  return withTraffic.length <= BUTTON_TEXT_MAX ? withTraffic : base;
+}
 
 function balances(b: Balances): string {
   return Object.values(Currency)

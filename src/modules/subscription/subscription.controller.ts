@@ -15,6 +15,7 @@ import { ApiExcludeController } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { SiteVisitsRepository } from '../../database/repositories/site-visits.repository';
 import { CountryService } from '../geo/country.service';
+import { encodeProfileTitle } from '../../common/traffic-text';
 import { clientIp } from './client-ip';
 import { detectFormat, SubscriptionService } from './subscription.service';
 
@@ -45,7 +46,7 @@ export class SubscriptionController {
     if (!sub) throw new NotFoundException();
 
     await this.remember(keyId, req);
-    res.setHeader('Profile-Title', 'VPN');
+    res.setHeader('Profile-Title', encodeProfileTitle(sub.title));
     res.setHeader('Profile-Update-Interval', '1');
     res.setHeader('Subscription-Userinfo', sub.userInfo);
     return sub.body;

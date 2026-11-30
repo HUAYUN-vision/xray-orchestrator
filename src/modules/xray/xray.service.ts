@@ -140,6 +140,20 @@ export class XrayService {
     await this.client.run(node, ['bash /xray/scripts/visit-ack.sh']);
   }
 
+  /**
+   * Per-user traffic counters. `reset` clears them on the node in this same command
+   * and the payload is the growth since the previous reset (D31). Without it the
+   * payload is the absolute total and the counters stay (D33).
+   * Stderr is discarded: `/commands` answers 400 when a command writes to it.
+   */
+  async queryUserTraffic(node: XrayNode, reset: boolean): Promise<string> {
+    const flag = reset ? ' -reset=true' : '';
+    const [out] = await this.client.run(node, [
+      `xray api statsquery --server=${XRAY_API}${flag} 2>/dev/null`,
+    ]);
+    return (out ?? '').trim();
+  }
+
   /** `vless://` link for a client on a node. */
   async buildVlessLink(node: XrayNode, clientId: string, label: string): Promise<string> {
     assertUuid(clientId);

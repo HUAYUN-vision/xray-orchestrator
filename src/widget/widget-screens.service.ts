@@ -89,7 +89,13 @@ export class WidgetScreensService {
       n: now,
       m,
       b: balances(account),
-      k: keys.map((k) => [k.id, unix(k.expiresAt), isActive(k, now) ? 1 : 0]),
+      k: keys.map((k) => [
+        k.id,
+        unix(k.expiresAt),
+        isActive(k, now) ? 1 : 0,
+        k.trafficUsed ?? 0,
+        k.trafficLimit ?? null,
+      ]),
       f: this.topUpFlag(),
     };
   }
@@ -183,6 +189,7 @@ export class WidgetScreensService {
       e: unix(key.expiresAt),
       a: active ? 1 : 0,
       u: active && this.buildUrl(key.id) ? 1 : undefined,
+      tr: [key.trafficUsed ?? 0, key.trafficLimit ?? null],
     };
   }
 

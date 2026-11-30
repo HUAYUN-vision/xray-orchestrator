@@ -67,7 +67,7 @@ describe('WidgetScreensService', () => {
     expect(state).toMatchObject({
       s: 'h',
       b: { rub: '500.12', cny: '0.00', usdt: '3.50' },
-      k: [[K, Math.floor(future.getTime() / 1000), 1]],
+      k: [[K, Math.floor(future.getTime() / 1000), 1, 0, null]],
     });
     expect(state.m).toBeUndefined();
   });
