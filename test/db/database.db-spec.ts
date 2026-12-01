@@ -363,36 +363,80 @@ describe('Database (db)', () => {
         price: '10',
         currency: Currency.RUB,
       });
-      const expiresAt = new Date(Date.now() + 7 * 86_400_000);
-      const { previous, payment } = await keys.renewPaid(
+      const { previous, payment, key, wasLive } = await keys.renewPaid(
         userId,
         input.id,
-        { tariffId: nextTariff.id, expiresAt, trafficLimit: 1024 },
+        { tariffId: nextTariff.id, durationDays: 7, trafficLimit: 1024 },
         { currency: Currency.RUB, amount: '10', expectedSeqno: 1 },
       );
       const row = await dataSource.getRepository(UserKey).findOneByOrFail({ id: input.id });
+      expect(wasLive).toBe(false);
       expect(row.status).toBe(UserKeyStatus.Active);
       expect(row.trafficUsed).toBe(0);
       expect(row.trafficLimit).toBe(1024);
       expect(row.tariffId).toBe(nextTariff.id);
+      expect(row.expiresAt.getTime()).toBeGreaterThan(Date.now() + 6.9 * 86_400_000);
       expect(await rub()).toBe('290.00000000');
 
       await expect(
         keys.renewPaid(
           userId,
-          input.id,
-          { tariffId: nextTariff.id, expiresAt, trafficLimit: null },
+          randomUUID(),
+          { tariffId: nextTariff.id, durationDays: 7, trafficLimit: null },
           null,
         ),
       ).rejects.toBeInstanceOf(KeyRenewError);
 
-      expect(await keys.revertRenew(input.id, previous, payment, expiresAt)).toBe(true);
-      expect(await keys.revertRenew(input.id, previous, payment, expiresAt)).toBe(false);
+      expect(await keys.revertRenew(input.id, previous, payment, key.expiresAt)).toBe(true);
+      expect(await keys.revertRenew(input.id, previous, payment, key.expiresAt)).toBe(false);
       const back = await dataSource.getRepository(UserKey).findOneByOrFail({ id: input.id });
       expect(back.tariffId).toBe(tariffId);
       expect(back.trafficUsed).toBe(50);
       expect(back.status).toBe(UserKeyStatus.Expired);
       expect(await rub()).toBe('300.00000000');
+    });
+
+    it('renewPaid extends a live key from its expiry and stacks traffic', async () => {
+      const expiresAt = new Date(Date.now() + 10 * 86_400_000);
+      const input = newKey(expiresAt);
+      await keys.createPaid(input, null);
+      await dataSource.getRepository(UserKey).update(input.id, {
+        trafficLimit: 1000,
+        trafficUsed: 400,
+      });
+
+      const stacked = await keys.renewPaid(
+        userId,
+        input.id,
+        { tariffId, durationDays: 7, trafficLimit: 500 },
+        null,
+      );
+      expect(stacked.wasLive).toBe(true);
+      expect(stacked.key.trafficUsed).toBe(400);
+      expect(stacked.key.trafficLimit).toBe(1500);
+      const added = stacked.key.expiresAt.getTime() - expiresAt.getTime();
+      expect(added).toBeGreaterThan(6.9 * 86_400_000);
+      expect(added).toBeLessThan(7.1 * 86_400_000);
+
+      const unlimited = await keys.renewPaid(
+        userId,
+        input.id,
+        { tariffId, durationDays: 1, trafficLimit: null },
+        null,
+      );
+      expect(unlimited.wasLive).toBe(true);
+      expect(unlimited.key.trafficLimit).toBeNull();
+      expect(unlimited.key.trafficUsed).toBe(400);
+
+      const capped = await keys.renewPaid(
+        userId,
+        input.id,
+        { tariffId, durationDays: 1, trafficLimit: 10 },
+        null,
+      );
+      expect(capped.wasLive).toBe(true);
+      expect(capped.key.trafficLimit).toBe(10);
+      expect(capped.key.trafficUsed).toBe(0);
     });
 
     it('expiry: findExpired → markExpired; live and dead ids for node sync', async () => {

@@ -32,6 +32,7 @@ describe('GeoAdminHandler', () => {
   const ctx = (match = '') => ({
     user: { id: ADMIN },
     match,
+    locale: 'ru' as const,
     t: (key: string, args?: Record<string, string | number>) => i18n.t('ru', key, args),
     reply: jest.fn().mockResolvedValue(undefined),
   });
@@ -51,8 +52,8 @@ describe('GeoAdminHandler', () => {
     expect(text).toContain('Подписка');
     expect(text).toContain('Подключения');
     expect(text.indexOf('203.0.113.9')).toBeLessThan(text.indexOf('198.51.100.8'));
-    expect(text).toContain('DE');
-    expect(text).toContain('NL');
+    expect(text).toContain('🇩🇪 Германия');
+    expect(text).toContain('🇳🇱 Нидерланды');
   });
 
   it('says there is nothing when both lists are empty', async () => {

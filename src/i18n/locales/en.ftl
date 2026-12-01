@@ -22,17 +22,17 @@ language-unknown = Unknown language "{ $code }". Available: { $codes }.
 # bot-about — profile “About” and the link preview, up to 120 characters.
 # bot-description — text in an empty chat before the Start button, up to 512 characters.
 bot-name = Huayun VPN
-bot-about = A VPN for your country. Pay in ¥, ₽, crypto or Stars. 3 days free, and a real person on support.
+bot-about = Your banks and sites go direct. The rest uses the VPN. Pay in ₽, ¥, crypto or Stars. A real person will answer.
 bot-description =
-    Huayun VPN adapts to the country you connect from.
+    Huayun VPN notices the country you connect from and adapts on its own.
 
-    Everyday local apps and sites open directly, outside the VPN. Everything else goes through the tunnel, so banks, cards and local services keep working as usual.
+    Your bank, cards and everyday local apps open directly, outside the tunnel. Everything else goes through the VPN, so local services keep working as usual.
 
-    Pay in yuan, rubles, cryptocurrency or Telegram Stars. The first 3 days are free.
+    Pay however you like: yuan, rubles, crypto or Telegram Stars.
 
-    Support answers quickly: a real person reads your messages, not a bot.
+    Write to support and a real person answers, not a bot.
 
-    Press Start to get a key.
+    Press Start and get your key.
 
 # Command descriptions in the Telegram menu
 command-start = Start
@@ -53,9 +53,9 @@ w-days = days
 w-until = until
 w-expired = expired
 w-traffic-out = traffic used up
-w-trial = Trial
 w-renew = Renew
 w-renew-title = Renewal
+w-renew-hint = Days are added to the end date. If the key has already ended, they start today.
 w-delete = Delete key
 w-delete-yes = Yes, delete
 w-delete-ask = Delete this key? The subscription will stop opening.
@@ -87,10 +87,10 @@ w-m-payerr = Top-up is unavailable now, try again later
 w-m-dep = Balance topped up
 w-m-slow = Too fast, wait a couple of seconds
 w-m-err = Something went wrong, try again
-w-m-trial = Trial started
-w-m-tried = The trial was already used
-w-m-notrial = The trial is unavailable now
-w-m-tryfail = Could not start the trial, try again
+w-m-trial = Key created
+w-m-tried = Already received
+w-m-notrial = Unavailable right now
+w-m-tryfail = Could not create the key, try again
 w-m-renewed = Key renewed
 w-m-again = Open renewal again
 w-m-del = Key deleted

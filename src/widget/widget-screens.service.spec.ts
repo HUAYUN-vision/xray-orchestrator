@@ -10,7 +10,13 @@ const T = '0b3f2c1e-8a7d-4c3b-9e2f-1a2b3c4d5e6f';
 const U = '00000000-0000-4000-8000-000000000001';
 const K = '11111111-1111-4111-8111-111111111111';
 const future = new Date(Date.now() + 86_400_000);
-const tariff = { id: T, durationDays: 30, price: '199.00000000', currency: Currency.RUB };
+const tariff = {
+  id: T,
+  durationDays: 30,
+  price: '199.00000000',
+  currency: Currency.RUB,
+  trafficLimit: 100 * 1024 ** 3,
+};
 const account = { userId: U, rub: '500.12999999', cny: '0.00000000', usdt: '3.5', seqno: 7 };
 const key = { id: K, userId: U, status: UserKeyStatus.Active, expiresAt: future };
 
@@ -78,7 +84,7 @@ describe('WidgetScreensService', () => {
   it('tariffs and pay screens', async () => {
     await expect(run({ c: 'tariffs' })).resolves.toMatchObject({
       s: 'b',
-      t: [[T, 30, '199', Currency.RUB]],
+      t: [[T, 30, '199', Currency.RUB, 100 * 1024 ** 3]],
     });
     await expect(run({ c: 'pay', tariffId: T })).resolves.toMatchObject({
       s: 't',
@@ -89,6 +95,22 @@ describe('WidgetScreensService', () => {
         [Currency.RUB, '199.00'],
         [Currency.USDT, '2.41'],
       ],
+    });
+  });
+
+  it('renews a key that still works', async () => {
+    deps.purchase.renew = jest.fn().mockResolvedValue({ key });
+    await expect(run({ c: 'renewTariffs', keyId: K })).resolves.toMatchObject({ s: 'b', k: K });
+    await expect(
+      run({ c: 'renew', tariffId: T, currency: Currency.RUB, seqno: 7, amount: '199.00' }),
+    ).resolves.toMatchObject({ s: 'k', i: K, m: 'renewed' });
+    expect(deps.purchase.renew).toHaveBeenCalledWith({
+      userId: U,
+      keyId: K,
+      tariffId: T,
+      currency: Currency.RUB,
+      expectedSeqno: 7,
+      expectedAmount: '199.00',
     });
   });
 

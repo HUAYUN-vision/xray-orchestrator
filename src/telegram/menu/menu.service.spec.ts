@@ -56,6 +56,40 @@ describe('MenuService', () => {
     expect(v.text).toContain('Трафик: 0 Б, без лимита');
     expect(v.text).toContain(`<code>${URL}</code>`);
     expect(buttons(v)[0]).toEqual({ text: i18n.t('ru', 'sub-copy'), copy_text: { text: URL } });
+    expect(data(v)).toEqual([null, `rn:${K}`, 'h']);
+  });
+
+  it('renewal says that days are added to the end date', async () => {
+    const tariffs = await view({
+      s: 'b',
+      n: 1,
+      k: K,
+      t: [[T, 30, '199', Currency.RUB, 100 * 1024 ** 3]],
+    });
+    expect(tariffs.text).toContain(i18n.t('ru', 'w-renew-hint'));
+    expect(buttons(tariffs)[0].text).toBe('30 дн. — 199 ₽ · 100 ГБ');
+    expect(data(tariffs)).toEqual([`rt:${T}`, `k:${K}`]);
+
+    const buy = await view({
+      s: 'b',
+      n: 1,
+      t: [[T, 30, '0', Currency.RUB, null]],
+    });
+    expect(buttons(buy)[0].text).toBe('30 дн. — 0 ₽ · безлимит');
+    expect(data(buy)).toEqual([`t:${T}`, 'h']);
+
+    const pay = await view({
+      s: 't',
+      n: 1,
+      i: T,
+      d: 30,
+      q: 7,
+      k: K,
+      b: { ...b, rub: '500.00' },
+      o: [[Currency.RUB, '199.00']],
+    });
+    expect(pay.text).toContain(i18n.t('ru', 'w-renew-hint'));
+    expect(data(pay)).toEqual([`rx:${T}:rub:7:199.00`, `rn:${K}`]);
   });
 
   it('key list and screen show traffic used out of the limit', async () => {
@@ -79,10 +113,15 @@ describe('MenuService', () => {
     expect(data(v)).toEqual([`rm!:${K}`, `k:${K}`]);
   });
 
-  it('home offers the trial when the user has not taken it', async () => {
+  it('home does not offer a trial', async () => {
     const v = await view({ s: 'h', n: 1, b, k: [], trial: 3 });
-    expect(data(v)).toEqual(['try', 'b', 'g']);
-    expect(buttons(v)[0].text).toContain('3');
+    expect(data(v)).toEqual(['b', 'g']);
+    expect(v.text.toLowerCase()).not.toContain('пробн');
+    expect(
+      buttons(v)
+        .map((x) => x.text)
+        .join(' '),
+    ).not.toMatch(/пробн|trial/i);
   });
 
   it('top-up: payment methods, then amounts, then a chain for crypto', async () => {

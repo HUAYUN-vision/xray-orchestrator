@@ -55,10 +55,13 @@ export interface HomeState extends Base {
   trial?: number;
 }
 
-/** Tariffs: `[id, days, price, currency]`. */
+/**
+ * Tariffs: `[id, days, price, currency, traffic bytes]`.
+ * The last item is `null` when the tariff has no limit, and missing on old screens.
+ */
 export interface TariffsState extends Base {
   s: 'b';
-  t: [string, number, string, Currency][];
+  t: [string, number, string, Currency, (number | null)?][];
   /** Set when these tariffs renew this key instead of buying a new one. */
   k?: string;
 }

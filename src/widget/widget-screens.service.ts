@@ -173,7 +173,7 @@ export class WidgetScreensService {
       m,
       t: list
         .slice(0, MAX_TARIFFS)
-        .map((t) => [t.id, t.durationDays, trimZeros(t.price), t.currency]),
+        .map((t) => [t.id, t.durationDays, trimZeros(t.price), t.currency, t.trafficLimit ?? null]),
     };
   }
 
@@ -271,7 +271,7 @@ export class WidgetScreensService {
     }
   }
 
-  /** Shop tariffs for a key that no longer works. Remembers the key for the pay step. */
+  /** Shop tariffs that extend this key. Remembers the key for the pay step. */
   private async renewTariffs(
     userId: string,
     keyId: string,
@@ -279,7 +279,6 @@ export class WidgetScreensService {
   ): Promise<WidgetState> {
     const key = await this.keys.findOwned(keyId, userId);
     if (!key) return this.home(userId, 'gone');
-    if (keyIsLive(key)) return this.key(userId, keyId);
     this.renewals.set(userId, { keyId, until: Date.now() + RENEW_MS });
     const state = await this.tariffList(m);
     return { ...state, k: keyId };

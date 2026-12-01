@@ -20,7 +20,7 @@ import type {
   WidgetMessage,
   WidgetState,
 } from '../../widget/widget-state';
-import { trafficLine, trafficRatio } from '../../common/traffic-text';
+import { formatTrafficBytes, trafficLine, trafficRatio } from '../../common/traffic-text';
 import { date, esc, money, SYMBOL } from './format';
 
 /** Callback data of the language screen and of a language choice (`g:<code>`). */
@@ -84,7 +84,7 @@ export class MenuService {
         body = this.home(state, t, locale);
         break;
       case 'b':
-        body = this.tariffs(state, t);
+        body = this.tariffs(state, t, locale);
         break;
       case 't':
         body = this.pay(state, t);
@@ -141,26 +141,19 @@ export class MenuService {
         callback_data: `k:${key[0]}`,
       },
     ]);
-    if (s.trial) {
-      rows.push([
-        {
-          text: `🎁 ${t('w-trial')} · ${s.trial} ${t('w-days')}`,
-          callback_data: 'try',
-        },
-      ]);
-    }
     rows.push([{ text: `🛒 ${t('w-buy')}`, callback_data: 'b' }]);
     if (s.f) rows.push([{ text: `💳 ${t('w-topup')}`, callback_data: 'd' }]);
     rows.push([{ text: `🌐 ${t('menu-language')}`, callback_data: LANGUAGE_SCREEN }]);
     return { lines, rows };
   }
 
-  private tariffs(s: TariffsState, t: T) {
+  private tariffs(s: TariffsState, t: T, locale: Locale) {
     const lines = [`🛒 <b>${t(s.k ? 'w-renew-title' : 'w-tariffs')}</b>`];
+    if (s.k) lines.push('', t('w-renew-hint'));
     if (s.t.length === 0) lines.push(`<i>${t('w-no-tariffs')}</i>`);
-    const rows: Row[] = s.t.map(([id, days, price, currency]) => [
+    const rows: Row[] = s.t.map(([id, days, price, currency, traffic]) => [
       {
-        text: `${days} ${t('w-days')} — ${money(price, currency)}`,
+        text: tariffButton(t, locale, days, price, currency, traffic),
         callback_data: s.k ? `rt:${id}` : `t:${id}`,
       },
     ]);
@@ -170,11 +163,9 @@ export class MenuService {
 
   /** Only the currencies the user can afford get a pay button. */
   private pay(s: PayState, t: T) {
-    const lines = [
-      `🧾 <b>${t(s.k ? 'w-renew-title' : 'w-pay-title')}: ${s.d} ${t('w-days')}</b>`,
-      '',
-      `💰 ${balances(s.b)}`,
-    ];
+    const lines = [`🧾 <b>${t(s.k ? 'w-renew-title' : 'w-pay-title')}: ${s.d} ${t('w-days')}</b>`];
+    if (s.k) lines.push(t('w-renew-hint'));
+    lines.push('', `💰 ${balances(s.b)}`);
     const affordable = s.o.filter(([c, amount]) => Number(s.b[c]) >= Number(amount));
     const rows: Row[] = affordable.map(([c, amount]) => [
       {
@@ -208,12 +199,8 @@ export class MenuService {
       );
       return { lines, rows };
     }
-    if (s.a === 0) {
-      rows.push(
-        [{ text: t('w-renew'), callback_data: `rn:${s.i}` }],
-        [{ text: t('w-delete'), callback_data: `rm:${s.i}` }],
-      );
-    }
+    rows.push([{ text: t('w-renew'), callback_data: `rn:${s.i}` }]);
+    if (s.a === 0) rows.push([{ text: t('w-delete'), callback_data: `rm:${s.i}` }]);
     rows.push([{ text: `⬅️ ${t('w-back')}`, callback_data: 'h' }]);
     return { lines, rows };
   }
@@ -301,6 +288,23 @@ type T = (key: string, args?: Record<string, string>) => string;
 
 /** Telegram rejects an inline button whose text is longer than 64 characters. */
 const BUTTON_TEXT_MAX = 64;
+
+/** `30 дн. — 199 ₽ · 100 ГБ`. Unlimited is named; a missing limit is an old screen. */
+function tariffButton(
+  t: T,
+  locale: Locale,
+  days: number,
+  price: string,
+  currency: Currency,
+  traffic?: number | null,
+): string {
+  const base = `${days} ${t('w-days')} — ${money(price, currency)}`;
+  if (traffic === undefined) return base;
+  const label =
+    traffic === null ? t('admin-tariff-unlimited') : formatTrafficBytes(traffic, locale);
+  const text = `${base} · ${label}`;
+  return text.length <= BUTTON_TEXT_MAX ? text : base;
+}
 
 function keyButton(t: T, locale: Locale, i18n: I18nService, key: HomeState['k'][number]): string {
   const [id, exp, active, used, limit] = key;

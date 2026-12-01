@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { placeCountryLabel } from '../../common/country-label';
 import { AppConfigService } from '../../config/app-config.service';
 import type { KeyIpRow } from '../../database/repositories/site-visits.repository';
 import { SiteVisitsRepository } from '../../database/repositories/site-visits.repository';
@@ -71,7 +72,7 @@ export class GeoAdminHandler implements BotHandler {
     if (list.total === 0) return `${head}\n${ctx.t('admin-geo-none')}`;
     const lines = list.rows.map((row) =>
       ctx.t('admin-geo-row', {
-        country: esc(countryLabel(row.country)),
+        country: esc(placeCountryLabel(row.country, ctx.locale)),
         ip: esc(row.ip),
         seen: formatSeen(row.updatedAt),
       }),
@@ -101,12 +102,6 @@ export class GeoAdminHandler implements BotHandler {
   private isAdmin(ctx: BotContext): boolean {
     return this.admins.has(ctx.user?.id ?? '');
   }
-}
-
-function countryLabel(code: string | null): string {
-  if (!code || !/^[A-Z]{2}$/.test(code)) return '—';
-  const flag = String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
-  return `${flag} ${code}`;
 }
 
 function formatSeen(date: Date): string {

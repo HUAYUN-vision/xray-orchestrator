@@ -3,7 +3,6 @@ import { Injectable, Logger } from '@nestjs/common';
 import BigNumber from 'bignumber.js';
 import type { Tariff, Transaction, UserKey } from '../../database/entities';
 import { Currency } from '../../database/enums';
-import { keyIsLive } from '../../database/key-live';
 import type { ServerWithKey } from '../../database/repositories/servers.repository';
 import { ServersRepository } from '../../database/repositories/servers.repository';
 import { TariffsRepository } from '../../database/repositories/tariffs.repository';
@@ -51,7 +50,7 @@ export interface PurchaseRequest {
   expectedAmount?: string;
 }
 
-/** Paying to extend a key that no longer works. The tariff replaces the previous one. */
+/** Paying to extend one key. The tariff is added to that key, not bought as a new one. */
 export interface RenewRequest extends PurchaseRequest {
   keyId: string;
 }
@@ -168,9 +167,11 @@ export class KeyPurchaseService {
   }
 
   /**
-   * Extends a key that no longer works, on any shop tariff. The UUID stays.
-   * Time starts now, the new limit replaces the old one, used traffic goes back to zero.
-   * If no server accepts the client, the charge is returned and the old term is restored.
+   * Extends a key on any shop tariff. The UUID stays. Days and traffic follow D43.
+   * A key that still works is already on the servers, so it is not removed and
+   * added again (that would drop the VPN for a moment). A key that does not is
+   * placed again; if no server accepts it, the charge is returned and the old
+   * term is restored.
    */
   async renew(req: RenewRequest): Promise<PurchaseResult> {
     const tariff = await this.tariffs.findActiveById(req.tariffId);
@@ -181,32 +182,40 @@ export class KeyPurchaseService {
 
     const owned = await this.keys.findOwned(req.keyId, req.userId);
     if (!owned) throw new KeyPurchaseError('key_not_found', req.keyId);
-    if (keyIsLive(owned)) throw new KeyPurchaseError('key_active', req.keyId);
 
     const subscriptionUrl = this.subscription.buildUrl(req.keyId);
-    const expiresAt = new Date(Date.now() + tariff.durationDays * DAY_MS);
     let renewed: Awaited<ReturnType<UserKeysRepository['renewPaid']>>;
     try {
       renewed = await this.keys.renewPaid(
         req.userId,
         req.keyId,
-        { tariffId: tariff.id, expiresAt, trafficLimit: tariff.trafficLimit },
+        {
+          tariffId: tariff.id,
+          durationDays: tariff.durationDays,
+          trafficLimit: tariff.trafficLimit,
+        },
         await this.payment(tariff, req),
       );
     } catch (err) {
-      if (err instanceof KeyRenewError) {
-        throw new KeyPurchaseError(
-          err.reason === 'gone' ? 'key_not_found' : 'key_active',
-          req.keyId,
-        );
-      }
+      if (err instanceof KeyRenewError) throw new KeyPurchaseError('key_not_found', req.keyId);
       throw err;
     }
 
-    const failedServers = await this.place(req.keyId, servers);
-    if (failedServers.length === servers.length) {
-      await this.keys.revertRenew(req.keyId, renewed.previous, renewed.payment, expiresAt);
-      throw new KeyPurchaseError('creation_failed', `no server accepted renewed key ${req.keyId}`);
+    let failedServers: string[] = [];
+    if (!renewed.wasLive) {
+      failedServers = await this.place(req.keyId, servers);
+      if (failedServers.length === servers.length) {
+        await this.keys.revertRenew(
+          req.keyId,
+          renewed.previous,
+          renewed.payment,
+          renewed.key.expiresAt,
+        );
+        throw new KeyPurchaseError(
+          'creation_failed',
+          `no server accepted renewed key ${req.keyId}`,
+        );
+      }
     }
 
     this.logger.log(

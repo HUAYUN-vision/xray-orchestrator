@@ -1,10 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { serverCountryLabel } from '../../common/country-label';
 import { subscriptionUserInfo, trafficLine } from '../../common/traffic-text';
 import { AppConfigService } from '../../config/app-config.service';
 import { ServersRepository } from '../../database/repositories/servers.repository';
 import { SiteVisitsRepository } from '../../database/repositories/site-visits.repository';
 import { UserKeysRepository } from '../../database/repositories/user-keys.repository';
 import { UsersRepository } from '../../database/repositories/users.repository';
+import type { Locale } from '../../i18n/i18n.constants';
 import { I18nService } from '../../i18n/i18n.service';
 import {
   pickVisitedDirectHosts,
@@ -69,10 +71,13 @@ export class SubscriptionService {
     const key = await this.keys.findActive(keyId);
     if (!key) return null;
 
-    const [servers, extraDirect] = await Promise.all([
-      this.reachableServers(),
+    const [serverRows, extraDirect, owners] = await Promise.all([
+      this.servers.findEnabled(),
       this.visitedDirectHosts(),
+      this.users.findByIds([key.userId]),
     ]);
+    const locale = this.i18n.resolve(owners[0]?.language ?? undefined);
+    const servers = await this.reachableServers(serverRows, locale);
     const body =
       format === 'singbox'
         ? buildSingboxClientConfig({ clientId: key.id, servers, extraDirect })
@@ -86,8 +91,6 @@ export class SubscriptionService {
             }),
           );
 
-    const [owner] = await this.users.findByIds([key.userId]);
-    const locale = this.i18n.resolve(owner?.language ?? undefined);
     const userInfo = subscriptionUserInfo(
       key.trafficUsed,
       key.trafficLimit,
@@ -118,14 +121,16 @@ export class SubscriptionService {
   }
 
   /** Enabled servers with Reality params; unreachable ones are skipped. */
-  private async reachableServers(): Promise<SingboxServer[]> {
-    const servers = await this.servers.findEnabled();
+  private async reachableServers(
+    servers: Awaited<ReturnType<ServersRepository['findEnabled']>>,
+    locale: Locale,
+  ): Promise<SingboxServer[]> {
     const results = await Promise.allSettled(servers.map((s) => this.xray.getRealityParams(s)));
     const out: SingboxServer[] = [];
     results.forEach((r, i) => {
       const server = servers[i];
       if (r.status === 'fulfilled') {
-        out.push({ label: serverLabel(server.code), host: server.host, params: r.value });
+        out.push({ label: serverLabel(server.code, locale), host: server.host, params: r.value });
       } else {
         this.logger.warn(`Skipping ${server.code} in subscription: ${String(r.reason)}`);
       }
@@ -134,10 +139,7 @@ export class SubscriptionService {
   }
 }
 
-/** `nl` → `🇳🇱 NL`; codes that are not two letters get no flag. */
-export function serverLabel(code: string): string {
-  const upper = code.toUpperCase();
-  if (!/^[A-Z]{2}$/.test(upper)) return upper;
-  const flag = String.fromCodePoint(...[...upper].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
-  return `${flag} ${upper}`;
+/** `nl` → `🇳🇱 Нидерланды` in the key owner's language. Not a country code: uppercased, no flag. */
+export function serverLabel(code: string, locale: Locale): string {
+  return serverCountryLabel(code, locale);
 }

@@ -71,7 +71,7 @@ describe('SubscriptionService', () => {
 
   it('builds a config per server with TLD/extra direct routing and no geo files', async () => {
     const configs = (await service.build(KEY_ID))!.body as Record<string, unknown>[];
-    expect(configs.map((c) => c.remarks)).toEqual(['🇳🇱 NL', '🇩🇪 DE']);
+    expect(configs.map((c) => c.remarks)).toEqual(['🇳🇱 Нидерланды', '🇩🇪 Германия']);
     expect(JSON.stringify(configs)).not.toMatch(/geosite:|geoip:/);
 
     const routing = configs[0].routing as {
@@ -163,12 +163,15 @@ describe('SubscriptionService', () => {
     expect(config.outbounds[0]).toMatchObject({
       type: 'selector',
       tag: 'proxy',
-      outbounds: ['auto', '🇳🇱 NL', '🇩🇪 DE'],
+      outbounds: ['auto', '🇳🇱 Нидерланды', '🇩🇪 Германия'],
     });
-    expect(config.outbounds[1]).toMatchObject({ type: 'urltest', outbounds: ['🇳🇱 NL', '🇩🇪 DE'] });
+    expect(config.outbounds[1]).toMatchObject({
+      type: 'urltest',
+      outbounds: ['🇳🇱 Нидерланды', '🇩🇪 Германия'],
+    });
     expect(config.outbounds[2]).toMatchObject({
       type: 'vless',
-      tag: '🇳🇱 NL',
+      tag: '🇳🇱 Нидерланды',
       server: 'nl.example.com',
       server_port: 443,
       uuid: KEY_ID,
@@ -207,6 +210,7 @@ describe('SubscriptionService', () => {
       `upload=0; download=${Math.round(1.5 * GIB)}; total=${100 * GIB}; expire=1798761600`,
     );
     expect(limited!.title).toBe('Traffic: 1.5 GB of 100 GB');
+    expect((limited!.body as { remarks: string }[])[0].remarks).toBe('🇳🇱 Netherlands');
   });
 
   it('builds the public URL', () => {
@@ -228,10 +232,10 @@ describe('detectFormat', () => {
 
 describe('serverLabel', () => {
   it.each([
-    ['nl', '🇳🇱 NL'],
-    ['DE', '🇩🇪 DE'],
-    ['eu-1', 'EU-1'],
-  ])('%p → %p', (code, label) => {
-    expect(serverLabel(code)).toBe(label);
+    ['nl', 'ru', '🇳🇱 Нидерланды'],
+    ['DE', 'en', '🇩🇪 Germany'],
+    ['eu-1', 'ru', 'EU-1'],
+  ] as const)('%p (%s) → %p', (code, locale, label) => {
+    expect(serverLabel(code, locale)).toBe(label);
   });
 });
