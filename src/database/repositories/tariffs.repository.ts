@@ -46,6 +46,15 @@ export class TariffsRepository {
     return result.affected === 1;
   }
 
+  /**
+   * Replaces days, price, currency and traffic. Does not touch `active`.
+   * `false` if there is no such tariff.
+   */
+  async update(id: string, input: NewTariff): Promise<boolean> {
+    const result = await this.repo.update({ id }, input);
+    return result.affected === 1;
+  }
+
   async delete(id: string): Promise<void> {
     await this.repo.delete({ id });
   }

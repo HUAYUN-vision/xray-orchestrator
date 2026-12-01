@@ -157,6 +157,7 @@ admin-progress-del = ⏳ Deleting <b>{ $code }</b> and cleaning the node…
 admin-tariffs-title = <b>Tariffs</b>
 admin-tariffs-empty = No tariffs yet.
 admin-tariff-add-hint = Add: /tariff_add &lt;days&gt; &lt;price&gt; [currency] [traffic_gb]
+admin-tariff-edit-hint = Edit: the ✏️ button, then days and price in one message.
 admin-tariff-add-usage =
     Format: <code>/tariff_add &lt;days&gt; &lt;price&gt; [currency] [traffic_gb]</code>
     Example: <code>/tariff_add 30 299 rub 100</code>
@@ -171,7 +172,19 @@ admin-tariff-unlimited = unlimited
 admin-tariff-traffic = { $gb } GB
 admin-tariff-keys = keys: { $count }
 admin-tariff-hidden-keys = hidden from sale, keys: { $count }
+admin-tariff-edit-prompt =
+    Tariff <b>{ $label }</b>.
+    Send the new values in one message, without a command.
+    Example: <code>30 299 rub 100</code>
+    Now: <code>{ $line }</code>
+    A missing currency becomes rub, a missing traffic limit becomes unlimited.
+    The term and traffic of keys already bought stay as they are. Waiting 10 minutes.
+admin-tariff-edit-usage =
+    Format: <code>&lt;days&gt; &lt;price&gt; [currency] [traffic_gb]</code>
+    Example: <code>30 299 rub 100</code>
 admin-tariff-added = ✅ Tariff added and on sale: <b>{ $label }</b>
+admin-tariff-updated = ✏️ Tariff updated: <b>{ $label }</b>
+admin-tariff-edit-keys-stay = The term and traffic of keys already bought stay as they are.
 admin-tariff-shown = ▶️ <b>{ $label }</b> is on sale again
 admin-tariff-hidden = ⏸ <b>{ $label }</b> is hidden from sale
 admin-tariff-keys-stay = Keys already bought keep working.

@@ -157,6 +157,7 @@ admin-progress-del = ⏳ Удаляю <b>{ $code }</b> и чищу ноду…
 admin-tariffs-title = <b>Тарифы</b>
 admin-tariffs-empty = Тарифов пока нет.
 admin-tariff-add-hint = Добавить: /tariff_add &lt;дни&gt; &lt;цена&gt; [валюта] [трафик_гб]
+admin-tariff-edit-hint = Изменить: кнопка ✏️, затем дни и цена одним сообщением.
 admin-tariff-add-usage =
     Формат: <code>/tariff_add &lt;дни&gt; &lt;цена&gt; [валюта] [трафик_гб]</code>
     Пример: <code>/tariff_add 30 299 rub 100</code>
@@ -171,7 +172,19 @@ admin-tariff-unlimited = безлимит
 admin-tariff-traffic = { $gb } ГБ
 admin-tariff-keys = ключей: { $count }
 admin-tariff-hidden-keys = скрыт с продажи, ключей: { $count }
+admin-tariff-edit-prompt =
+    Тариф <b>{ $label }</b>.
+    Пришлите новые значения одним сообщением, без команды.
+    Пример: <code>30 299 rub 100</code>
+    Сейчас: <code>{ $line }</code>
+    Пропущенная валюта станет rub, пропущенный трафик — безлимит.
+    Срок и трафик уже купленных ключей не меняются. Жду 10 минут.
+admin-tariff-edit-usage =
+    Формат: <code>&lt;дни&gt; &lt;цена&gt; [валюта] [трафик_гб]</code>
+    Пример: <code>30 299 rub 100</code>
 admin-tariff-added = ✅ Тариф добавлен и показан в продаже: <b>{ $label }</b>
+admin-tariff-updated = ✏️ Тариф обновлён: <b>{ $label }</b>
+admin-tariff-edit-keys-stay = Срок и трафик уже купленных ключей не меняются.
 admin-tariff-shown = ▶️ <b>{ $label }</b> снова в продаже
 admin-tariff-hidden = ⏸ <b>{ $label }</b> скрыт с продажи
 admin-tariff-keys-stay = Уже купленные ключи работают как прежде.

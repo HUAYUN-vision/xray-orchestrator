@@ -34,6 +34,7 @@ describe('TariffsAdminService', () => {
       findAll: jest.fn().mockResolvedValue([tariff(), { ...tariff(false), id: 'other' }]),
       findById: jest.fn().mockResolvedValue(tariff()),
       create: jest.fn(() => (order.push('create'), Promise.resolve(tariff()))),
+      update: jest.fn().mockResolvedValue(true),
       setActive: jest.fn().mockResolvedValue(true),
       delete: jest.fn(() => (order.push('delete'), Promise.resolve())),
       countActive: jest.fn().mockResolvedValue(1),
@@ -56,6 +57,19 @@ describe('TariffsAdminService', () => {
     const change = await service.add(input);
     expect(tariffs.create).toHaveBeenCalledWith(input);
     expect(change).toMatchObject({ tariff: { id: ID }, keys: 2, noneActive: false });
+  });
+
+  it('update replaces the offer and reports keys already sold', async () => {
+    const next = { ...input, price: '199', durationDays: 90 };
+    const change = await service.update(ID, next);
+    expect(tariffs.update).toHaveBeenCalledWith(ID, next);
+    expect(change.keys).toBe(2);
+  });
+
+  it('update of an unknown tariff does not read it back', async () => {
+    tariffs.update.mockResolvedValue(false);
+    await expect(service.update(ID, input)).rejects.toMatchObject({ code: 'not_found' });
+    expect(tariffs.findById).not.toHaveBeenCalled();
   });
 
   it('hide and show go through setActive; noneActive when nothing is on sale', async () => {

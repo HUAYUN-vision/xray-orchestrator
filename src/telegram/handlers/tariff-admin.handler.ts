@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import BigNumber from 'bignumber.js';
-import { InlineKeyboard } from 'grammy';
+import { InlineKeyboard, type NextFunction } from 'grammy';
 import { AppConfigService } from '../../config/app-config.service';
 import type { Tariff } from '../../database/entities';
 import { Currency } from '../../database/enums';
@@ -18,8 +18,18 @@ import { esc, money } from '../menu/format';
 /** Admin-only commands, added to the menu of admins' chats next to the server commands. */
 export const TARIFF_ADMIN_COMMANDS = ['tariffs', 'tariff_add'] as const;
 
-type Action = 'list' | 'on' | 'off' | 'del' | 'del!';
-const CALLBACK_RE = /^trf:(list|on|off|del!?)(?::([0-9a-f-]{36}))?$/;
+type Action = 'list' | 'on' | 'off' | 'ed' | 'del' | 'del!';
+const CALLBACK_RE = /^trf:(list|on|off|ed|del!?)(?::([0-9a-f-]{36}))?$/;
+
+/** How long the bot waits for a typed replacement of a tariff. */
+const EDIT_WAIT_MS = 10 * 60_000;
+
+interface EditPrompt {
+  tariffId: string;
+  chatId: number;
+  messageId: number;
+  until: number;
+}
 
 /** 1 .. 10 years. Longer than any plan we sell; rejects a typo like an extra zero. */
 const DAYS_MAX = 3650;
@@ -40,14 +50,18 @@ type Parsed =
 
 /**
  * Tariff admin, same shape as the server admin: /tariffs — list with inline buttons,
- * /tariff_add — a new tariff on sale. Hiding removes it from the shop and leaves
- * purchased keys alone. Delete asks for confirmation and only works when nobody bought it.
+ * /tariff_add — a new tariff on sale. The ✏️ button waits for one message with the
+ * same days, price, currency and traffic; keys already bought keep their term and limit.
+ * Hiding removes it from the shop and leaves purchased keys alone. Delete asks for
+ * confirmation and only works when nobody bought it.
  * Admins are `users.id` from ADMIN_USER_IDS; for anyone else these commands do not exist.
  */
 @Injectable()
 export class TariffAdminHandler implements BotHandler {
   private readonly logger = new Logger(TariffAdminHandler.name);
   private readonly admins: ReadonlySet<string>;
+  /** Waiting for a typed replacement, by user id. In memory: a restart drops the prompt. */
+  private readonly prompts = new Map<string, EditPrompt>();
 
   constructor(
     config: AppConfigService,
@@ -61,6 +75,7 @@ export class TariffAdminHandler implements BotHandler {
     admin.command('tariffs', (ctx) => this.list(ctx));
     admin.command('tariff_add', (ctx) => this.add(ctx));
     admin.callbackQuery(CALLBACK_RE, (ctx) => this.onCallback(ctx));
+    admin.on('message:text', (ctx, next) => this.onText(ctx, next));
     // A non-admin tapping an old admin keyboard: just stop the spinner.
     bot.callbackQuery(/^trf:/, (ctx) => ctx.answerCallbackQuery());
   }
@@ -70,11 +85,13 @@ export class TariffAdminHandler implements BotHandler {
   }
 
   async list(ctx: BotContext): Promise<void> {
+    this.dropPrompt(ctx);
     const { text, keyboard } = await this.render(ctx);
     await ctx.reply(text, { parse_mode: 'HTML', reply_markup: keyboard });
   }
 
   async add(ctx: BotContext): Promise<void> {
+    this.dropPrompt(ctx);
     const raw = typeof ctx.match === 'string' ? ctx.match : '';
     const parsed = parseTariffAdd(raw);
     if (!parsed.ok) {
@@ -103,12 +120,17 @@ export class TariffAdminHandler implements BotHandler {
     if (!m) return void (await ctx.answerCallbackQuery());
     const action = m[1] as Action;
     const id = m[2];
+    this.dropPrompt(ctx);
 
-    // The confirmation screen is instant; hiding and deleting only touch the database,
+    // The confirmation and the edit prompt are instant; hiding and deleting only touch the database,
     // but the buttons still go away until the result is in, so the tap cannot be repeated.
     if (action === 'del' && id) {
       await ctx.answerCallbackQuery();
       return this.confirmDelete(ctx, id);
+    }
+    if (action === 'ed' && id) {
+      await ctx.answerCallbackQuery();
+      return this.promptEdit(ctx, id);
     }
     await ctx.answerCallbackQuery({ text: ctx.t('admin-progress-toast') });
     await this.showProgress(ctx, action, id);
@@ -153,6 +175,82 @@ export class TariffAdminHandler implements BotHandler {
     });
   }
 
+  /** Replaces the list with the current values and waits for one message in the same chat. */
+  private async promptEdit(ctx: BotContext, id: string): Promise<void> {
+    let status;
+    try {
+      status = await this.tariffs.get(id);
+    } catch (err) {
+      return this.edit(ctx, await this.render(ctx, this.errorNote(ctx, err)));
+    }
+    const message = ctx.callbackQuery?.message;
+    const chatId = ctx.chat?.id;
+    if (!ctx.user || chatId === undefined || !message || !('message_id' in message)) return;
+    this.prune();
+    this.prompts.set(ctx.user.id, {
+      tariffId: id,
+      chatId,
+      messageId: message.message_id,
+      until: Date.now() + EDIT_WAIT_MS,
+    });
+    const keyboard = new InlineKeyboard().text(ctx.t('admin-btn-cancel'), 'trf:list');
+    await this.edit(ctx, {
+      text: ctx.t('admin-tariff-edit-prompt', {
+        label: esc(fullLabel(ctx, status.tariff)),
+        line: esc(specLine(status.tariff)),
+      }),
+      keyboard,
+    });
+  }
+
+  /**
+   * A typed replacement of the tariff the admin tapped. A command cancels the wait
+   * and is handled further down the chain. With no prompt, the message is not ours.
+   */
+  async onText(ctx: BotContext, next: NextFunction): Promise<void> {
+    const text = ctx.message?.text ?? '';
+    const userId = ctx.user?.id;
+    const prompt = userId ? this.prompts.get(userId) : undefined;
+    if (!userId || !prompt) return next();
+    if (text.startsWith('/')) {
+      this.prompts.delete(userId);
+      return next();
+    }
+    if (prompt.until < Date.now() || ctx.chat?.id !== prompt.chatId) {
+      this.prompts.delete(userId);
+      return next();
+    }
+
+    const parsed = parseTariffAdd(text);
+    if (!parsed.ok) {
+      const reply =
+        parsed.reason === 'usage'
+          ? ctx.t('admin-tariff-edit-usage')
+          : ctx.t('admin-tariff-invalid', { field: parsed.field });
+      await ctx.reply(reply, { parse_mode: 'HTML' });
+      return;
+    }
+
+    this.prompts.delete(userId);
+    let note: string;
+    try {
+      note = this.changeNote(ctx, 'edit', await this.tariffs.update(prompt.tariffId, parsed.value));
+    } catch (err) {
+      note = this.errorNote(ctx, err);
+    }
+    await this.editAt(ctx, prompt.chatId, prompt.messageId, await this.render(ctx, note));
+  }
+
+  private dropPrompt(ctx: BotContext): void {
+    if (ctx.user) this.prompts.delete(ctx.user.id);
+  }
+
+  /** Drops expired prompts, so the map does not grow with admins who never typed. */
+  private prune(): void {
+    const now = Date.now();
+    for (const [id, prompt] of this.prompts) if (prompt.until < now) this.prompts.delete(id);
+  }
+
   /** Replaces the message with "⏳ doing X…" and no buttons until the action is done. */
   private async showProgress(ctx: BotContext, action: Action, id?: string): Promise<void> {
     try {
@@ -180,6 +278,7 @@ export class TariffAdminHandler implements BotHandler {
           buttonText(tariff.active ? '⏸' : '▶️', label),
           `trf:${tariff.active ? 'off' : 'on'}:${tariff.id}`,
         )
+        .text('✏️', `trf:ed:${tariff.id}`)
         .text('🗑', `trf:del:${tariff.id}`)
         .row();
       const meta = tariff.active
@@ -201,6 +300,7 @@ export class TariffAdminHandler implements BotHandler {
         : undefined,
       body,
       ctx.t('admin-tariff-add-hint'),
+      ctx.t('admin-tariff-edit-hint'),
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -209,7 +309,7 @@ export class TariffAdminHandler implements BotHandler {
 
   private changeNote(
     ctx: BotContext,
-    action: 'add' | 'on' | 'off' | 'del!',
+    action: 'add' | 'on' | 'off' | 'del!' | 'edit',
     change: TariffChange,
   ): string {
     const label = esc(fullLabel(ctx, change.tariff));
@@ -218,9 +318,11 @@ export class TariffAdminHandler implements BotHandler {
       on: 'admin-tariff-shown',
       off: 'admin-tariff-hidden',
       'del!': 'admin-tariff-deleted',
+      edit: 'admin-tariff-updated',
     }[action];
     let note = ctx.t(name, { label });
     if (action === 'off' && change.keys > 0) note += '\n' + ctx.t('admin-tariff-keys-stay');
+    if (action === 'edit' && change.keys > 0) note += '\n' + ctx.t('admin-tariff-edit-keys-stay');
     return note;
   }
 
@@ -244,6 +346,25 @@ export class TariffAdminHandler implements BotHandler {
       if (!String(err).includes('message is not modified')) throw err;
     }
   }
+
+  /** Edits the prompt message after the admin has typed. A failed edit is sent as a new message. */
+  private async editAt(
+    ctx: BotContext,
+    chatId: number,
+    messageId: number,
+    { text, keyboard }: { text: string; keyboard?: InlineKeyboard },
+  ): Promise<void> {
+    try {
+      await ctx.api.editMessageText(chatId, messageId, text, {
+        parse_mode: 'HTML',
+        reply_markup: keyboard,
+      });
+    } catch (err) {
+      if (String(err).includes('message is not modified')) return;
+      this.logger.warn(`Tariff edit message failed: ${String(err)}`);
+      await ctx.reply(text, { parse_mode: 'HTML', reply_markup: keyboard });
+    }
+  }
 }
 
 function fullLabel(ctx: BotContext, tariff: Tariff): string {
@@ -255,6 +376,18 @@ function fullLabel(ctx: BotContext, tariff: Tariff): string {
       ? ctx.t('admin-tariff-unlimited')
       : ctx.t('admin-tariff-traffic', { gb: formatGb(tariff.trafficLimit) });
   return `${tariff.durationDays} ${ctx.t('w-days')} · ${price}, ${traffic}`;
+}
+
+/** The add-command line for this tariff, so the admin can copy it and change one field. */
+function specLine(tariff: Tariff): string {
+  const gb =
+    tariff.trafficLimit === null
+      ? '0'
+      : new BigNumber(tariff.trafficLimit)
+          .div(GIB)
+          .integerValue(BigNumber.ROUND_HALF_UP)
+          .toFixed(0);
+  return `${tariff.durationDays} ${trimZeros(tariff.price)} ${tariff.currency} ${gb}`;
 }
 
 function trimZeros(amount: string): string {

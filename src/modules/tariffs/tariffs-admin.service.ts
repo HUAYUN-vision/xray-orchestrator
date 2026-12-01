@@ -30,6 +30,8 @@ export interface TariffChange extends TariffStatus {
 /**
  * Tariff management for admins.
  * - add: the tariff goes on sale immediately;
+ * - update: days, price, currency and traffic of a tariff that already exists.
+ *   Keys already bought keep the term and limit copied at purchase;
  * - hide: it disappears from the shop, keys already bought stay valid;
  * - delete: only when nobody bought it (`user_keys.tariff_id` is ON DELETE RESTRICT).
  *   A reference used only for auto-renew is cleared by the schema (ON DELETE SET NULL).
@@ -53,6 +55,16 @@ export class TariffsAdminService {
     const tariff = await this.tariffs.create(input);
     this.logger.log(
       `Tariff ${tariff.id} added: ${tariff.durationDays}d ${tariff.price} ${tariff.currency}`,
+    );
+    return this.change(tariff);
+  }
+
+  /** New days, price, currency and traffic. Sale status stays as it was. */
+  async update(id: string, input: NewTariff): Promise<TariffChange> {
+    if (!(await this.tariffs.update(id, input))) throw new TariffsAdminError('not_found');
+    const tariff = await this.mustGet(id);
+    this.logger.log(
+      `Tariff ${tariff.id} updated: ${tariff.durationDays}d ${tariff.price} ${tariff.currency}`,
     );
     return this.change(tariff);
   }

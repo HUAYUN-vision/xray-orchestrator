@@ -41,6 +41,7 @@ describe('TariffAdminHandler', () => {
     tariffs = {
       list: jest.fn().mockResolvedValue([{ tariff: tariff(), keys: 4 }]),
       add: jest.fn().mockResolvedValue(change()),
+      update: jest.fn().mockResolvedValue(change({ durationDays: 90, price: '199.00000000' }, 4)),
       setActive: jest.fn().mockResolvedValue(change({ active: false }, 4)),
       remove: jest.fn().mockResolvedValue(change()),
       get: jest.fn().mockResolvedValue({ tariff: tariff(), keys: 0 }),
@@ -57,11 +58,17 @@ describe('TariffAdminHandler', () => {
       reply: jest.fn().mockResolvedValue({ chat: { id: 42 }, message_id: 7 }),
       answerCallbackQuery: jest.fn().mockResolvedValue(true),
       editMessageText: jest.fn().mockResolvedValue(true),
+      api: { editMessageText: jest.fn().mockResolvedValue(true) },
       ...extra,
     };
     return c as typeof c & BotContext;
   };
-  const tap = (data: string) => ctx({ callbackQuery: { data } });
+  const tap = (data: string) =>
+    ctx({
+      chat: { id: 42 },
+      callbackQuery: { data, message: { message_id: 7, chat: { id: 42 } } },
+    });
+  const typed = (text: string, chatId = 42) => ctx({ chat: { id: chatId }, message: { text } });
 
   it('/tariffs lists tariffs with a hide and a delete button', async () => {
     const c = ctx();
@@ -73,8 +80,13 @@ describe('TariffAdminHandler', () => {
     expect(text).toContain('🟢 <b>30 days · 299 ₽, unlimited</b>');
     expect(text).toContain('keys: 4');
     expect(text).toContain('/tariff_add');
+    expect(text).toContain('✏️');
     const row = opts.reply_markup.inline_keyboard[0];
-    expect(row.map((b) => b.callback_data)).toEqual([`trf:off:${ID}`, `trf:del:${ID}`]);
+    expect(row.map((b) => b.callback_data)).toEqual([
+      `trf:off:${ID}`,
+      `trf:ed:${ID}`,
+      `trf:del:${ID}`,
+    ]);
     expect(row[0].text).toContain('30 days');
     for (const buttons of opts.reply_markup.inline_keyboard) {
       for (const b of buttons) {
@@ -251,6 +263,94 @@ describe('TariffAdminHandler', () => {
       const c = tap('trf:list');
       c.editMessageText.mockRejectedValue(new Error('Bad Request: message is not modified'));
       await expect(handler.onCallback(c)).resolves.toBeUndefined();
+    });
+
+    it('✏️ asks for a new line and shows the current one to copy', async () => {
+      tariffs.get.mockResolvedValue({ tariff: tariff({ trafficLimit: 100 * GIB }), keys: 4 });
+      const c = tap(`trf:ed:${ID}`);
+      await handler.onCallback(c);
+      expect(c.answerCallbackQuery).toHaveBeenCalledWith();
+      expect(tariffs.update).not.toHaveBeenCalled();
+      const [text, opts] = c.editMessageText.mock.lastCall! as [
+        string,
+        { reply_markup: { inline_keyboard: { callback_data: string }[][] } },
+      ];
+      expect(text).toContain('30 days · 299 ₽, 100 GB');
+      expect(text).toContain('Example: <code>30 299 rub 100</code>');
+      expect(text).toContain('<code>30 299 rub 100</code>');
+      expect(text).toContain('keys already bought');
+      expect(opts.reply_markup.inline_keyboard[0][0].callback_data).toBe('trf:list');
+    });
+
+    it('the next message replaces the tariff and keeps bought keys on the old term', async () => {
+      await handler.onCallback(tap(`trf:ed:${ID}`));
+      const c = typed('90 199,5 cny 50gb');
+      const next = jest.fn();
+      await handler.onText(c, next);
+      expect(next).not.toHaveBeenCalled();
+      expect(tariffs.update).toHaveBeenCalledWith(ID, {
+        durationDays: 90,
+        price: '199.5',
+        currency: Currency.CNY,
+        trafficLimit: 50 * GIB,
+      });
+      const [chatId, messageId, text] = c.api.editMessageText.mock.calls[0] as [
+        number,
+        number,
+        string,
+      ];
+      expect(chatId).toBe(42);
+      expect(messageId).toBe(7);
+      expect(text).toMatch(/^✏️ Tariff updated: <b>90 days · 199 ₽, unlimited<\/b>/);
+      expect(text).toContain('keys already bought stay as they are');
+      expect(text).toContain('<b>Tariffs</b>');
+    });
+
+    it('a bad line is reported and the next good line still applies', async () => {
+      await handler.onCallback(tap(`trf:ed:${ID}`));
+      const bad = typed('30 10.999');
+      await handler.onText(bad, jest.fn());
+      expect(tariffs.update).not.toHaveBeenCalled();
+      expect(bad.reply.mock.calls[0][0]).toContain('<b>price</b>');
+      const good = typed('14 0');
+      await handler.onText(good, jest.fn());
+      expect(tariffs.update).toHaveBeenCalledWith(
+        ID,
+        expect.objectContaining({ durationDays: 14, price: '0', trafficLimit: null }),
+      );
+    });
+
+    it('a command, another chat, a timeout or cancel drops the wait', async () => {
+      const next = jest.fn().mockResolvedValue(undefined);
+      await handler.onCallback(tap(`trf:ed:${ID}`));
+      await handler.onText(typed('/sites'), next);
+      expect(next).toHaveBeenCalledTimes(1);
+      await handler.onText(typed('30 10'), next);
+      expect(tariffs.update).not.toHaveBeenCalled();
+
+      await handler.onCallback(tap(`trf:ed:${ID}`));
+      await handler.onText(typed('30 10', 99), next);
+      expect(tariffs.update).not.toHaveBeenCalled();
+
+      jest.spyOn(Date, 'now').mockReturnValue(1_000);
+      await handler.onCallback(tap(`trf:ed:${ID}`));
+      jest.spyOn(Date, 'now').mockReturnValue(1_000 + 10 * 60_000 + 1);
+      await handler.onText(typed('30 10'), next);
+      expect(tariffs.update).not.toHaveBeenCalled();
+      jest.restoreAllMocks();
+
+      await handler.onCallback(tap(`trf:ed:${ID}`));
+      await handler.onCallback(tap('trf:list'));
+      await handler.onText(typed('30 10'), next);
+      expect(tariffs.update).not.toHaveBeenCalled();
+    });
+
+    it('an unknown tariff on save is reported on the prompt message', async () => {
+      await handler.onCallback(tap(`trf:ed:${ID}`));
+      tariffs.update.mockRejectedValue(new TariffsAdminError('not_found'));
+      const c = typed('30 10');
+      await handler.onText(c, jest.fn());
+      expect(c.api.editMessageText.mock.calls[0][2]).toMatch(/^Tariff not found\./);
     });
 
     it('traffic is shown in gigabytes', async () => {
