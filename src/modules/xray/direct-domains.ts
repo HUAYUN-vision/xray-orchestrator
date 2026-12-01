@@ -343,6 +343,54 @@ export const ALL_DIRECT_DOMAINS = [
   ...PRIVATE_DOMAINS,
 ];
 
+/** How many visited RU/CN hosts a subscription may add on top of the static list. */
+export const VISITED_DIRECT_LIMIT = 100;
+
+/** One process re-reads visited hosts at most this often. */
+export const VISITED_DIRECT_CACHE_MS = 10 * 60 * 1000;
+
+/** A host from `site_host_ips` added to the direct rule. `CN` is China. */
+export interface VisitedDirectHost {
+  host: string;
+  country: 'RU' | 'CN';
+}
+
+/** True when the static direct list already matches this host or a parent label. */
+export function coveredByStaticDirect(host: string): boolean {
+  const name = host.trim().toLowerCase().replace(/\.+$/, '');
+  if (!name) return false;
+  return ALL_DIRECT_DOMAINS.some((suffix) => name === suffix || name.endsWith(`.${suffix}`));
+}
+
+function directCountry(code: string): 'RU' | 'CN' | null {
+  if (code === 'RU' || code === 'CN') return code;
+  return null;
+}
+
+/**
+ * Top visited hosts whose address is in Russia or China and that the static
+ * list does not already send direct. The rule gets the exact host.
+ * Zero hits do not take a slot. Ties break by host, ascending.
+ */
+export function pickVisitedDirectHosts(
+  rows: readonly { host: string; country: string; hits: number }[],
+  limit = VISITED_DIRECT_LIMIT,
+): VisitedDirectHost[] {
+  const ranked = [...rows].sort((a, b) => b.hits - a.hits || a.host.localeCompare(b.host));
+  const picked: VisitedDirectHost[] = [];
+  const seen = new Set<string>();
+  for (const row of ranked) {
+    if (picked.length >= limit) break;
+    const country = directCountry(row.country);
+    if (!country || !(row.hits > 0)) continue;
+    const host = row.host.trim().toLowerCase().replace(/\.+$/, '');
+    if (!host || seen.has(host) || coveredByStaticDirect(host)) continue;
+    seen.add(host);
+    picked.push({ host, country });
+  }
+  return picked;
+}
+
 /** Xray: `domain:example.com` matches the name and every subdomain. */
 export function asXrayDomains(names: readonly string[]): string[] {
   return names.map((name) => `domain:${name}`);

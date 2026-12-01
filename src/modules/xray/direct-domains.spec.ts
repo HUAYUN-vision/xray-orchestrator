@@ -7,10 +7,13 @@ import {
   CN_DIRECT_DOMAINS,
   CN_EXTRA_DOMAINS,
   CN_TLDS,
+  coveredByStaticDirect,
+  pickVisitedDirectHosts,
   PRIVATE_DOMAINS,
   RU_DIRECT_DOMAINS,
   RU_EXTRA_DOMAINS,
   RU_TLDS,
+  VISITED_DIRECT_LIMIT,
 } from './direct-domains';
 
 const tldCovered = (domain: string, tlds: readonly string[]): boolean =>
@@ -117,5 +120,47 @@ describe('direct-domains', () => {
     expect(asSingboxSuffixes(APPLE_DOMAINS)).toEqual(['apple.com', 'icloud.com', '.apple']);
     expect(asSingboxSuffixes(APPLE_TLDS)).toEqual(['.apple']);
     expect('pineapple'.endsWith('.apple')).toBe(false);
+  });
+
+  it('picks the busiest RU and CN hosts the static list does not already cover', () => {
+    expect(coveredByStaticDirect('yandex.ru')).toBe(true);
+    expect(coveredByStaticDirect('api.vk.com')).toBe(true);
+    expect(coveredByStaticDirect('guru')).toBe(false);
+    expect(coveredByStaticDirect('cdn.example')).toBe(false);
+
+    const filler = Array.from({ length: VISITED_DIRECT_LIMIT }, (_, i) => ({
+      host: `h${String(i).padStart(3, '0')}.example`,
+      country: 'RU' as const,
+      hits: 10,
+    }));
+    const picked = pickVisitedDirectHosts([
+      { host: 'Yandex.RU.', country: 'RU', hits: 1000 },
+      { host: 'vk.com', country: 'RU', hits: 900 },
+      { host: 'cdn.example', country: 'RU', hits: 50 },
+      { host: 'pay.example', country: 'CN', hits: 40 },
+      { host: 'swiss.example', country: 'CH', hits: 30 },
+      { host: 'idle.example', country: 'RU', hits: 0 },
+      { host: 'b.example', country: 'CN', hits: 5 },
+      { host: 'a.example', country: 'RU', hits: 5 },
+      ...filler,
+    ]);
+    expect(picked.slice(0, 2)).toEqual([
+      { host: 'cdn.example', country: 'RU' },
+      { host: 'pay.example', country: 'CN' },
+    ]);
+    expect(picked[2]).toEqual({ host: 'h000.example', country: 'RU' });
+    expect(picked).toHaveLength(VISITED_DIRECT_LIMIT);
+    expect(picked.some((row) => row.host === 'a.example' || row.host === 'h099.example')).toBe(
+      false,
+    );
+    expect(
+      pickVisitedDirectHosts([
+        { host: 'b.example', country: 'CN', hits: 5 },
+        { host: 'a.example', country: 'RU', hits: 5 },
+      ]),
+    ).toEqual([
+      { host: 'a.example', country: 'RU' },
+      { host: 'b.example', country: 'CN' },
+    ]);
   });
 });

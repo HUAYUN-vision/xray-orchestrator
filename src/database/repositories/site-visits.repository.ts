@@ -41,6 +41,13 @@ export interface SiteIpUpdate {
   country: string | null;
 }
 
+/** One site address and how often keys opened that host. */
+export interface HostCountryHits {
+  host: string;
+  country: string;
+  hits: number;
+}
+
 export interface KeyIpRow {
   ip: string;
   country: string | null;
@@ -197,6 +204,29 @@ export class SiteVisitsRepository {
       [before],
     );
     return affected;
+  }
+
+  /**
+   * Hosts whose stored address is in one of `countries`, with the sum of hits
+   * across keys. A host with no hit rows is included at zero. Most hits first.
+   */
+  async listHostsByCountry(countries: readonly string[]): Promise<HostCountryHits[]> {
+    if (countries.length === 0) return [];
+    const rows: { host: string; country: string; hits: string | number }[] =
+      await this.dataSource.query(
+        `SELECT s.host, s.country, COALESCE(SUM(h.hits), 0)::bigint AS hits
+         FROM site_host_ips s
+         LEFT JOIN user_site_hits h ON h.host = s.host
+         WHERE s.country = ANY($1::varchar[])
+         GROUP BY s.host, s.country
+         ORDER BY hits DESC, s.host ASC`,
+        [countries],
+      );
+    return rows.map((row) => ({
+      host: row.host,
+      country: row.country,
+      hits: Number(row.hits),
+    }));
   }
 
   /** Addresses already stored for these hosts. An unknown host is absent. */

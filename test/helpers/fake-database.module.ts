@@ -38,6 +38,7 @@ const empty = () => Promise.resolve([]);
         applyBatch: () => Promise.resolve('applied'),
         markAcked: () => Promise.resolve(),
         listHosts: () => Promise.resolve({ total: 0, rows: [] }),
+        listHostsByCountry: empty,
         deleteSeenBefore: () => Promise.resolve(0),
         deleteIpsUpdatedBefore: () => Promise.resolve(0),
         deleteSubscriptionsUpdatedBefore: () => Promise.resolve(0),

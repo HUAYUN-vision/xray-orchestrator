@@ -1,4 +1,4 @@
-import { ALL_DIRECT_DOMAINS, asSingboxSuffixes } from './direct-domains';
+import { ALL_DIRECT_DOMAINS, asSingboxSuffixes, type VisitedDirectHost } from './direct-domains';
 import { PRIVATE_CIDRS } from './xray-client-config';
 import type { RealityParams } from './xray.service';
 
@@ -12,6 +12,8 @@ export interface SingboxServer {
 export interface SingboxConfigInput {
   clientId: string;
   servers: SingboxServer[];
+  /** Visited RU/CN hosts added on top of the static direct list (D40). */
+  extraDirect?: readonly VisitedDirectHost[];
 }
 
 export const SINGBOX_DIRECT_SUFFIXES = asSingboxSuffixes(ALL_DIRECT_DOMAINS);
@@ -28,6 +30,10 @@ export const SINGBOX_DIRECT_SUFFIXES = asSingboxSuffixes(ALL_DIRECT_DOMAINS);
 export function buildSingboxClientConfig(input: SingboxConfigInput): Record<string, unknown> {
   const { clientId, servers } = input;
   const tags = servers.map((s) => s.label);
+  const directSuffixes = [
+    ...SINGBOX_DIRECT_SUFFIXES,
+    ...asSingboxSuffixes((input.extraDirect ?? []).map((row) => row.host)),
+  ];
   return {
     log: { level: 'warn' },
     outbounds: [
@@ -59,7 +65,7 @@ export function buildSingboxClientConfig(input: SingboxConfigInput): Record<stri
     route: {
       rules: [
         { ip_cidr: PRIVATE_CIDRS, outbound: 'direct' },
-        { domain_suffix: SINGBOX_DIRECT_SUFFIXES, outbound: 'direct' },
+        { domain_suffix: directSuffixes, outbound: 'direct' },
       ],
       final: 'proxy',
     },

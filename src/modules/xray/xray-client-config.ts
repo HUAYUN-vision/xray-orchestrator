@@ -3,6 +3,7 @@ import {
   asXrayDomains,
   CN_DIRECT_DOMAINS,
   RU_DIRECT_DOMAINS,
+  type VisitedDirectHost,
 } from './direct-domains';
 import type { RealityParams } from './xray.service';
 
@@ -39,6 +40,8 @@ export interface ClientConfigInput {
   params: RealityParams;
   /** Profile name shown in the client app. */
   label: string;
+  /** Visited RU/CN hosts added on top of the static direct list (D40). */
+  extraDirect?: readonly VisitedDirectHost[];
 }
 
 /**
@@ -54,8 +57,16 @@ export interface ClientConfigInput {
  * `domainStrategy` is `AsIs`: sniffing already supplies the name, and there is no
  * country-IP rule that would need a lookup.
  */
+function hostsIn(extra: readonly VisitedDirectHost[], country: 'RU' | 'CN'): string[] {
+  return extra.filter((row) => row.country === country).map((row) => row.host);
+}
+
 export function buildXrayClientConfig(input: ClientConfigInput): Record<string, unknown> {
   const { clientId, host, params, label } = input;
+  const extra = input.extraDirect ?? [];
+  const directDomains = [...XRAY_DIRECT_DOMAINS, ...asXrayDomains(extra.map((row) => row.host))];
+  const ruDomains = [...XRAY_RU_DNS_DOMAINS, ...asXrayDomains(hostsIn(extra, 'RU'))];
+  const cnDomains = [...XRAY_CN_DNS_DOMAINS, ...asXrayDomains(hostsIn(extra, 'CN'))];
   return {
     remarks: label,
     log: { loglevel: 'warning' },
@@ -64,13 +75,13 @@ export function buildXrayClientConfig(input: ClientConfigInput): Record<string, 
       servers: [
         {
           address: YANDEX_DNS,
-          domains: XRAY_RU_DNS_DOMAINS,
+          domains: ruDomains,
           skipFallback: true,
           timeoutMs: 1000,
         },
         {
           address: ALIDNS,
-          domains: XRAY_CN_DNS_DOMAINS,
+          domains: cnDomains,
           skipFallback: true,
           timeoutMs: 1000,
         },
@@ -129,7 +140,7 @@ export function buildXrayClientConfig(input: ClientConfigInput): Record<string, 
     routing: {
       domainStrategy: 'AsIs',
       rules: [
-        { type: 'field', domain: XRAY_DIRECT_DOMAINS, outboundTag: 'direct' },
+        { type: 'field', domain: directDomains, outboundTag: 'direct' },
         { type: 'field', ip: [...DIRECT_DNS_IPS, ...PRIVATE_CIDRS], outboundTag: 'direct' },
         { type: 'field', network: 'tcp,udp', outboundTag: 'proxy' },
       ],

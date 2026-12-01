@@ -630,10 +630,77 @@ describe('Database (db)', () => {
       expect(kept?.ip).toBe('203.0.113.11');
       expect(kept?.updatedAt.toISOString()).toBe(after.toISOString());
 
+      expect(await visits.listHostsByCountry(['RU', 'CN'])).toEqual([]);
+
       expect(await visits.deleteSiteIpsUpdatedBefore(new Date('2026-11-10T00:00:00.000Z'))).toBe(1);
       expect([...(await visits.currentSiteIps(['example.com', 'v6.example'])).keys()]).toEqual([
         'example.com',
       ]);
+    });
+
+    it('lists RU and CN site addresses by total hits', async () => {
+      const user = await newUser();
+      const tariff = await dataSource
+        .getRepository(Tariff)
+        .save({ durationDays: 30, price: '199', currency: Currency.RUB });
+      const keyId = randomUUID();
+      const otherId = randomUUID();
+      await dataSource.getRepository(UserKey).insert([
+        {
+          id: keyId,
+          userId: user.id,
+          tariffId: tariff.id,
+          expiresAt: new Date(Date.now() + 86_400_000),
+        },
+        {
+          id: otherId,
+          userId: user.id,
+          tariffId: tariff.id,
+          expiresAt: new Date(Date.now() + 86_400_000),
+        },
+      ]);
+      const server = await dataSource.getRepository(Server).save({
+        code: 'geo',
+        host: 'geo.example.com',
+        apiPort: 440,
+        apiKey: 'secret',
+      });
+      const visits = new SiteVisitsRepository(dataSource);
+      const seenAt = new Date('2026-12-01T00:00:00.000Z');
+      await visits.saveSiteIps(
+        [
+          { host: 'cdn.example', ip: '203.0.113.1', country: 'RU' },
+          { host: 'pay.example', ip: '203.0.113.2', country: 'CN' },
+          { host: 'a.example', ip: '203.0.113.3', country: 'RU' },
+          { host: 'b.example', ip: '203.0.113.4', country: 'RU' },
+          { host: 'swiss.example', ip: '203.0.113.5', country: 'CH' },
+          { host: 'plain.example', ip: '203.0.113.6', country: null },
+          { host: 'quiet.example', ip: '203.0.113.7', country: 'CN' },
+        ],
+        seenAt,
+      );
+      await visits.applyBatch({
+        serverId: server.id,
+        batchId: randomUUID(),
+        entries: [
+          { userKeyId: keyId, host: 'cdn.example', hits: 2 },
+          { userKeyId: otherId, host: 'cdn.example', hits: 3 },
+          { userKeyId: keyId, host: 'pay.example', hits: 4 },
+          { userKeyId: keyId, host: 'a.example', hits: 1 },
+          { userKeyId: keyId, host: 'b.example', hits: 1 },
+          { userKeyId: keyId, host: 'swiss.example', hits: 9 },
+        ],
+        seenAt,
+      });
+
+      expect(await visits.listHostsByCountry(['RU', 'CN'])).toEqual([
+        { host: 'cdn.example', country: 'RU', hits: 5 },
+        { host: 'pay.example', country: 'CN', hits: 4 },
+        { host: 'a.example', country: 'RU', hits: 1 },
+        { host: 'b.example', country: 'RU', hits: 1 },
+        { host: 'quiet.example', country: 'CN', hits: 0 },
+      ]);
+      expect(await visits.listHostsByCountry([])).toEqual([]);
     });
 
     it('keeps one row per address and only moves updated_at forward', async () => {

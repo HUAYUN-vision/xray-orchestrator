@@ -62,4 +62,26 @@ describe('buildXrayClientConfig', () => {
       skipFallback: true,
     });
   });
+
+  it('sends a visited RU host via Yandex and a visited CN host via AliDNS', () => {
+    const withExtra = buildXrayClientConfig({
+      clientId: 'client-id',
+      host: 'nl.example.com',
+      params,
+      label: '🇳🇱 NL',
+      extraDirect: [
+        { host: 'cdn.example', country: 'RU' },
+        { host: 'pay.example', country: 'CN' },
+      ],
+    });
+    const routing = withExtra.routing as { rules: { domain: string[] }[] };
+    expect(routing.rules[0].domain).toEqual([
+      ...XRAY_DIRECT_DOMAINS,
+      'domain:cdn.example',
+      'domain:pay.example',
+    ]);
+    const dns = withExtra.dns as { servers: { domains: string[] }[] };
+    expect(dns.servers[0].domains).toEqual([...XRAY_RU_DNS_DOMAINS, 'domain:cdn.example']);
+    expect(dns.servers[1].domains).toEqual([...XRAY_CN_DNS_DOMAINS, 'domain:pay.example']);
+  });
 });

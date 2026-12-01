@@ -4,10 +4,12 @@ import type { AppConfigService } from '../../config/app-config.service';
 import type { Env } from '../../config/env.validation';
 import type { UserKey } from '../../database/entities';
 import type { ServersRepository } from '../../database/repositories/servers.repository';
+import type { SiteVisitsRepository } from '../../database/repositories/site-visits.repository';
 import type { UserKeysRepository } from '../../database/repositories/user-keys.repository';
 import type { UsersRepository } from '../../database/repositories/users.repository';
 import { I18nService } from '../../i18n/i18n.service';
 import type { XrayService } from '../xray/xray.service';
+import { VISITED_DIRECT_CACHE_MS } from '../xray/direct-domains';
 import { SINGBOX_DIRECT_SUFFIXES } from '../xray/singbox-client-config';
 import {
   DIRECT_DNS_IPS,
@@ -36,16 +38,9 @@ describe('SubscriptionService', () => {
   const findEnabled = jest.fn();
   const findByIds = jest.fn();
   const getRealityParams = jest.fn();
+  const listHostsByCountry = jest.fn();
   const env: Partial<Env> = { PUBLIC_URL: 'https://bot.example.com', GLOBAL_PREFIX: 'api' };
-
-  const service = new SubscriptionService(
-    { findActive } as unknown as UserKeysRepository,
-    { findEnabled } as unknown as ServersRepository,
-    { findByIds } as unknown as UsersRepository,
-    new I18nService(),
-    { getRealityParams } as unknown as XrayService,
-    { get: (k: keyof Env) => env[k] } as AppConfigService,
-  );
+  let service: SubscriptionService;
 
   beforeAll(() => {
     Logger.overrideLogger(false);
@@ -57,6 +52,16 @@ describe('SubscriptionService', () => {
     findEnabled.mockResolvedValue([server('nl'), server('de')]);
     findByIds.mockResolvedValue([{ id: USER_ID, language: null }]);
     getRealityParams.mockResolvedValue(params);
+    listHostsByCountry.mockResolvedValue([]);
+    service = new SubscriptionService(
+      { findActive } as unknown as UserKeysRepository,
+      { findEnabled } as unknown as ServersRepository,
+      { findByIds } as unknown as UsersRepository,
+      new I18nService(),
+      { getRealityParams } as unknown as XrayService,
+      { get: (k: keyof Env) => env[k] } as AppConfigService,
+      { listHostsByCountry } as unknown as SiteVisitsRepository,
+    );
   });
 
   it('returns null for an unknown or inactive key', async () => {
@@ -85,6 +90,57 @@ describe('SubscriptionService', () => {
     expect(dns.queryStrategy).toBe('UseIPv4');
     expect(dns.servers[0]).toMatchObject({ address: '77.88.8.8', domains: XRAY_RU_DNS_DOMAINS });
     expect(dns.servers[1]).toMatchObject({ address: '223.5.5.5', domains: XRAY_CN_DNS_DOMAINS });
+  });
+
+  it('adds the top visited RU and CN hosts to direct and to the matching DNS', async () => {
+    listHostsByCountry.mockResolvedValue([
+      { host: 'yandex.ru', country: 'RU', hits: 1000 },
+      { host: 'vk.com', country: 'RU', hits: 900 },
+      { host: 'cdn.example', country: 'RU', hits: 40 },
+      { host: 'pay.example', country: 'CN', hits: 30 },
+      { host: 'swiss.example', country: 'CH', hits: 20 },
+      { host: 'idle.example', country: 'RU', hits: 0 },
+    ]);
+    const configs = (await service.build(KEY_ID))!.body as Record<string, unknown>[];
+    const routing = configs[0].routing as { rules: { domain: string[] }[] };
+    expect(routing.rules[0].domain).toEqual(
+      expect.arrayContaining(['domain:cdn.example', 'domain:pay.example']),
+    );
+    expect(routing.rules[0].domain.filter((name) => name === 'domain:yandex.ru')).toEqual([]);
+    expect(routing.rules[0].domain.filter((name) => name === 'domain:vk.com')).toHaveLength(1);
+    const dns = configs[0].dns as { servers: { domains: string[] }[] };
+    expect(dns.servers[0].domains).toEqual(expect.arrayContaining(['domain:cdn.example']));
+    expect(dns.servers[0].domains).not.toEqual(expect.arrayContaining(['domain:pay.example']));
+    expect(dns.servers[1].domains).toEqual(expect.arrayContaining(['domain:pay.example']));
+    expect(dns.servers[1].domains).not.toEqual(expect.arrayContaining(['domain:cdn.example']));
+    expect(JSON.stringify(configs)).not.toMatch(/swiss\.example|idle\.example/);
+
+    const singbox = (await service.build(KEY_ID, 'singbox'))!.body as {
+      route: { rules: { domain_suffix?: string[] }[] };
+    };
+    expect(singbox.route.rules[1].domain_suffix).toEqual(
+      expect.arrayContaining([...SINGBOX_DIRECT_SUFFIXES, 'cdn.example', 'pay.example']),
+    );
+    expect(listHostsByCountry).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the static list when the visited-host query fails', async () => {
+    listHostsByCountry.mockRejectedValue(new Error('db down'));
+    const configs = (await service.build(KEY_ID))!.body as Record<string, unknown>[];
+    const routing = configs[0].routing as { rules: { domain: string[] }[] };
+    expect(routing.rules[0].domain).toEqual(XRAY_DIRECT_DOMAINS);
+  });
+
+  it('re-reads visited hosts after the cache window', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000);
+    listHostsByCountry.mockResolvedValue([{ host: 'cdn.example', country: 'RU', hits: 4 }]);
+    await service.build(KEY_ID);
+    await service.build(KEY_ID);
+    expect(listHostsByCountry).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(1_000 + VISITED_DIRECT_CACHE_MS);
+    await service.build(KEY_ID);
+    expect(listHostsByCountry).toHaveBeenCalledTimes(2);
+    now.mockRestore();
   });
 
   it('skips unreachable servers instead of failing', async () => {
