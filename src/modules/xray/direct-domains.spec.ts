@@ -1,6 +1,7 @@
 import {
   ALL_DIRECT_DOMAINS,
   APPLE_DOMAINS,
+  APPLE_TLDS,
   asSingboxSuffixes,
   asXrayDomains,
   CN_DIRECT_DOMAINS,
@@ -87,18 +88,34 @@ describe('direct-domains', () => {
     expect(covered('www.pingan.com')).toBe(true);
   });
 
-  it('sends apple.com and its subdomains direct, outside RU/CN DNS lists', () => {
+  it('sends apple.com and the .apple zone direct, outside RU/CN DNS lists', () => {
     const names = new Set(ALL_DIRECT_DOMAINS);
     const covered = (host: string): boolean =>
       [...names].some((name) => host === name || host.endsWith(`.${name}`));
 
-    expect(APPLE_DOMAINS).toEqual(['apple.com']);
+    expect(APPLE_DOMAINS).toEqual(['apple.com', 'icloud.com', 'apple']);
     expect(covered('apple.com')).toBe(true);
     expect(covered('www.apple.com')).toBe(true);
     expect(covered('captive.apple.com')).toBe(true);
+    expect(covered('icloud.com')).toBe(true);
+    expect(covered('www.icloud.com')).toBe(true);
+    expect(covered('setup.icloud.com')).toBe(true);
+    expect(covered('token.safebrowsing.apple')).toBe(true);
+    expect(covered('safebrowsing.apple')).toBe(true);
+    expect(covered('pineapple')).toBe(false);
     expect(RU_DIRECT_DOMAINS).not.toContain('apple.com');
+    expect(RU_DIRECT_DOMAINS).not.toContain('icloud.com');
+    expect(RU_DIRECT_DOMAINS).not.toContain('apple');
     expect(CN_DIRECT_DOMAINS).not.toContain('apple.com');
-    expect(asXrayDomains(APPLE_DOMAINS)).toEqual(['domain:apple.com']);
-    expect(asSingboxSuffixes(APPLE_DOMAINS)).toEqual(['apple.com']);
+    expect(CN_DIRECT_DOMAINS).not.toContain('icloud.com');
+    expect(CN_DIRECT_DOMAINS).not.toContain('apple');
+    expect(asXrayDomains(APPLE_DOMAINS)).toEqual([
+      'domain:apple.com',
+      'domain:icloud.com',
+      'domain:apple',
+    ]);
+    expect(asSingboxSuffixes(APPLE_DOMAINS)).toEqual(['apple.com', 'icloud.com', '.apple']);
+    expect(asSingboxSuffixes(APPLE_TLDS)).toEqual(['.apple']);
+    expect('pineapple'.endsWith('.apple')).toBe(false);
   });
 });

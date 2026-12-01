@@ -5,8 +5,8 @@
  * ccTLDs cover every `.ru` / `.cn` (and IDN equivalents). Extras are services
  * on other suffixes where a person is logged in. Direct routing keeps the
  * home address on that session, so the service does not see the VPN exit.
- * Apple is direct too: `domain:apple.com` / `domain_suffix` already match the
- * apex and every subdomain. It stays out of the RU/CN DNS groups.
+ * Apple is direct too: `apple.com`, `icloud.com`, and the `.apple` zone
+ * (`token.safebrowsing.apple`). They stay out of the RU/CN DNS groups.
  */
 
 export const RU_TLDS = ['ru', 'su', 'xn--p1ai'] as const;
@@ -326,8 +326,12 @@ export const CN_EXTRA_DOMAINS = [
   'chinaunicom.com',
 ] as const;
 
-/** `apple.com` and every subdomain. Other Apple suffixes are not included. */
-export const APPLE_DOMAINS = ['apple.com'] as const;
+/**
+ * `apple.com`, `icloud.com`, and the `.apple` TLD (`token.safebrowsing.apple`).
+ * Other Apple suffixes are not included.
+ */
+export const APPLE_TLDS = ['apple'] as const;
+export const APPLE_DOMAINS = ['apple.com', 'icloud.com', ...APPLE_TLDS] as const;
 
 export const RU_DIRECT_DOMAINS = [...RU_TLDS, ...RU_EXTRA_DOMAINS];
 export const CN_DIRECT_DOMAINS = [...CN_TLDS, ...CN_EXTRA_DOMAINS];
@@ -345,11 +349,11 @@ export function asXrayDomains(names: readonly string[]): string[] {
 }
 
 /**
- * sing-box `domain_suffix`. Leading dot on a ccTLD so a raw-string matcher
- * cannot treat `ru` as a suffix of `guru`. Private names stay unprefixed so
- * `localhost` still matches itself.
+ * sing-box `domain_suffix`. Leading dot on a short TLD so a raw-string matcher
+ * cannot treat `ru` as a suffix of `guru`, or `apple` as a suffix of
+ * `pineapple`. Private names stay unprefixed so `localhost` still matches itself.
  */
 export function asSingboxSuffixes(names: readonly string[]): string[] {
-  const tlds = new Set<string>([...RU_TLDS, ...CN_TLDS]);
+  const tlds = new Set<string>([...RU_TLDS, ...CN_TLDS, ...APPLE_TLDS]);
   return names.map((name) => (tlds.has(name) ? `.${name}` : name));
 }
