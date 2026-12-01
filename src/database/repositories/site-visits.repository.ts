@@ -29,6 +29,18 @@ export interface SiteHostRow {
   lastSeen: Date;
 }
 
+/** Last stored address of a site, from `site_host_ips`. */
+export interface SiteIpRow {
+  ip: string;
+  updatedAt: Date;
+}
+
+export interface SiteIpUpdate {
+  host: string;
+  ip: string;
+  country: string | null;
+}
+
 export interface KeyIpRow {
   ip: string;
   country: string | null;
@@ -45,8 +57,8 @@ export interface NoteSubscription {
 const INSERT_CHUNK = 500;
 
 /**
- * Visit history and client addresses. The only writer of `user_site_hits`,
- * `user_key_ips`, and `site_visit_batches`.
+ * Visit history, client addresses and the last address of a site.
+ * The only writer of `user_site_hits`, `user_key_ips`, `site_host_ips` and `site_visit_batches`.
  * A batch is inserted first: the unique `(server_id, batch_id)` makes a retry a no-op.
  */
 @Injectable()
@@ -187,6 +199,40 @@ export class SiteVisitsRepository {
     return affected;
   }
 
+  /** Addresses already stored for these hosts. An unknown host is absent. */
+  async currentSiteIps(hosts: string[]): Promise<Map<string, SiteIpRow>> {
+    const found = new Map<string, SiteIpRow>();
+    if (hosts.length === 0) return found;
+    const rows: { host: string; ip: string; updated_at: Date }[] = await this.dataSource.query(
+      `SELECT host, host(ip) AS ip, updated_at FROM site_host_ips WHERE host = ANY($1::varchar[])`,
+      [hosts],
+    );
+    for (const row of rows) {
+      found.set(row.host, { ip: row.ip, updatedAt: new Date(row.updated_at) });
+    }
+    return found;
+  }
+
+  /**
+   * Writes the last address of each host. A newer check replaces the address.
+   * An older check does not move the address, the country or the time backwards.
+   * A null country does not clear a code already stored for the same address.
+   */
+  async saveSiteIps(rows: SiteIpUpdate[], seenAt: Date): Promise<void> {
+    for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
+      await insertSiteIps(this.dataSource, rows.slice(i, i + INSERT_CHUNK), seenAt);
+    }
+  }
+
+  /** Drops site addresses last checked before `before`. */
+  async deleteSiteIpsUpdatedBefore(before: Date): Promise<number> {
+    const [, affected] = await this.dataSource.query<[unknown[], number]>(
+      `DELETE FROM site_host_ips WHERE updated_at < $1 RETURNING id`,
+      [before],
+    );
+    return affected;
+  }
+
   /** Drops batches the node has already confirmed, once they are old enough to not be in flight. */
   async deleteAckedBefore(before: Date): Promise<number> {
     const [, affected] = await this.dataSource.query<[unknown[], number]>(
@@ -195,6 +241,38 @@ export class SiteVisitsRepository {
     );
     return affected;
   }
+}
+
+async function insertSiteIps(
+  db: { query: (sql: string, params: unknown[]) => Promise<unknown> },
+  rows: SiteIpUpdate[],
+  seenAt: Date,
+): Promise<void> {
+  const unique = new Map<string, SiteIpUpdate>();
+  for (const row of rows) unique.set(row.host, row);
+  const params: unknown[] = [];
+  const values = [...unique.values()].map((row) => {
+    const base = params.length;
+    params.push(randomUUID(), row.host, row.ip, row.country, seenAt);
+    return `($${base + 1}, $${base + 2}, $${base + 3}::inet, $${base + 4}, $${base + 5})`;
+  });
+  await db.query(
+    `INSERT INTO site_host_ips (id, host, ip, country, updated_at)
+     VALUES ${values.join(', ')}
+     ON CONFLICT (host) DO UPDATE SET
+       ip = CASE
+         WHEN EXCLUDED.updated_at >= site_host_ips.updated_at THEN EXCLUDED.ip
+         ELSE site_host_ips.ip
+       END,
+       country = CASE
+         WHEN EXCLUDED.updated_at < site_host_ips.updated_at THEN site_host_ips.country
+         WHEN EXCLUDED.country IS NOT NULL THEN EXCLUDED.country
+         WHEN site_host_ips.ip = EXCLUDED.ip THEN site_host_ips.country
+         ELSE NULL
+       END,
+       updated_at = GREATEST(site_host_ips.updated_at, EXCLUDED.updated_at)`,
+    params,
+  );
 }
 
 async function insertHits(

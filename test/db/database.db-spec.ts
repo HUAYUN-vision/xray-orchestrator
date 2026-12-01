@@ -46,7 +46,7 @@ describe('Database (db)', () => {
 
   beforeEach(async () => {
     await dataSource.query(
-      'TRUNCATE users, balance_accounts, transactions, user_keys, tariffs, servers, user_site_hits, user_key_ips, user_key_subscription_ips, site_visit_batches, traffics, traffic_counters RESTART IDENTITY CASCADE',
+      'TRUNCATE users, balance_accounts, transactions, user_keys, tariffs, servers, user_site_hits, user_key_ips, user_key_subscription_ips, site_host_ips, site_visit_batches, traffics, traffic_counters RESTART IDENTITY CASCADE',
     );
   });
 
@@ -588,6 +588,52 @@ describe('Database (db)', () => {
       expect(await visits.deleteSeenBefore(new Date('2026-11-03T00:00:00Z'))).toBe(1);
       expect(await visits.deleteAckedBefore(new Date('2026-11-04T00:00:00Z'))).toBe(1);
       expect(await visits.deleteAckedBefore(new Date('2026-11-04T00:00:00Z'))).toBe(0);
+    });
+
+    it('keeps one address per site and replaces it only with a newer check', async () => {
+      const visits = new SiteVisitsRepository(dataSource);
+      const first = new Date('2026-11-01T00:00:00.000Z');
+      const later = new Date('2026-11-20T00:00:00.000Z');
+      const older = new Date('2026-10-01T00:00:00.000Z');
+
+      await visits.saveSiteIps(
+        [
+          { host: 'example.com', ip: '203.0.113.9', country: 'US' },
+          { host: 'example.com', ip: '203.0.113.8', country: 'DE' },
+          { host: 'v6.example', ip: '2001:db8::1', country: null },
+        ],
+        first,
+      );
+      const listed = async () =>
+        dataSource.query<{ host: string; ip: string; country: string | null; updated_at: Date }[]>(
+          `SELECT host, host(ip) AS ip, country, updated_at FROM site_host_ips ORDER BY host`,
+        );
+      expect(await listed()).toEqual([
+        { host: 'example.com', ip: '203.0.113.8', country: 'DE', updated_at: first },
+        { host: 'v6.example', ip: '2001:db8::1', country: null, updated_at: first },
+      ]);
+
+      await visits.saveSiteIps([{ host: 'example.com', ip: '203.0.113.10', country: 'NL' }], later);
+      const moved = (await listed()).find((row) => row.host === 'example.com');
+      expect(moved?.ip).toBe('203.0.113.10');
+      expect(moved?.country).toBe('NL');
+      expect(new Date(moved?.updated_at ?? 0).toISOString()).toBe(later.toISOString());
+
+      const after = new Date('2026-11-21T00:00:00.000Z');
+      await visits.saveSiteIps([{ host: 'example.com', ip: '203.0.113.10', country: null }], after);
+      expect((await listed()).find((row) => row.host === 'example.com')?.country).toBe('NL');
+      await visits.saveSiteIps([{ host: 'example.com', ip: '203.0.113.11', country: null }], after);
+      expect((await listed()).find((row) => row.host === 'example.com')?.country).toBeNull();
+
+      await visits.saveSiteIps([{ host: 'example.com', ip: '198.51.100.1', country: 'FR' }], older);
+      const kept = (await visits.currentSiteIps(['example.com'])).get('example.com');
+      expect(kept?.ip).toBe('203.0.113.11');
+      expect(kept?.updatedAt.toISOString()).toBe(after.toISOString());
+
+      expect(await visits.deleteSiteIpsUpdatedBefore(new Date('2026-11-10T00:00:00.000Z'))).toBe(1);
+      expect([...(await visits.currentSiteIps(['example.com', 'v6.example'])).keys()]).toEqual([
+        'example.com',
+      ]);
     });
 
     it('keeps one row per address and only moves updated_at forward', async () => {

@@ -1,5 +1,6 @@
 import { BalanceAccount } from './balance-account.entity';
 import { Server } from './server.entity';
+import { SiteHostIp } from './site-host-ip.entity';
 import { SiteVisitBatch } from './site-visit-batch.entity';
 import { Tariff } from './tariff.entity';
 import { Traffic } from './traffic.entity';
@@ -14,6 +15,7 @@ import { UserSiteHit } from './user-site-hit.entity';
 export {
   BalanceAccount,
   Server,
+  SiteHostIp,
   SiteVisitBatch,
   Tariff,
   Traffic,
@@ -40,6 +42,7 @@ export const ENTITIES = [
   BalanceAccount,
   Transaction,
   Server,
+  SiteHostIp,
   Tariff,
   Traffic,
   TrafficCounter,

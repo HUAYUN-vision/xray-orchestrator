@@ -31,8 +31,13 @@ describe('SiteVisitsService', () => {
     deleteSeenBefore: jest.Mock;
     deleteIpsUpdatedBefore: jest.Mock;
     deleteSubscriptionsUpdatedBefore: jest.Mock;
+    deleteSiteIpsUpdatedBefore: jest.Mock;
     deleteAckedBefore: jest.Mock;
+    currentSiteIps: jest.Mock;
+    saveSiteIps: jest.Mock;
   };
+  let siteIps: { lookupAll: jest.Mock };
+  let countries: { code: jest.Mock };
   let xray: { pullVisits: jest.Mock; ackVisits: jest.Mock };
   let service: SiteVisitsService;
 
@@ -54,20 +59,25 @@ describe('SiteVisitsService', () => {
       deleteSeenBefore: jest.fn().mockResolvedValue(0),
       deleteIpsUpdatedBefore: jest.fn().mockResolvedValue(0),
       deleteSubscriptionsUpdatedBefore: jest.fn().mockResolvedValue(0),
+      deleteSiteIpsUpdatedBefore: jest.fn().mockResolvedValue(0),
       deleteAckedBefore: jest.fn().mockResolvedValue(0),
+      currentSiteIps: jest.fn().mockResolvedValue(new Map()),
+      saveSiteIps: jest.fn().mockResolvedValue(undefined),
     };
+    siteIps = { lookupAll: jest.fn().mockResolvedValue(new Map()) };
+    countries = { code: jest.fn().mockReturnValue(null) };
     xray = {
       pullVisits: jest.fn().mockResolvedValue(null),
       ackVisits: jest.fn().mockResolvedValue(undefined),
     };
     const config = { get: () => 30 } as unknown as AppConfigService;
-    const countries = { code: () => null } as unknown as CountryService;
     service = new SiteVisitsService(
       config,
       servers as unknown as ServersRepository,
       visits as unknown as SiteVisitsRepository,
       xray as unknown as XrayService,
-      countries,
+      countries as unknown as CountryService,
+      siteIps,
     );
   });
 
@@ -96,6 +106,7 @@ describe('SiteVisitsService', () => {
       }),
     );
     expect(visits.markAcked).toHaveBeenCalledWith(node.id, BATCH, expect.any(Date));
+    expect(siteIps.lookupAll).toHaveBeenCalledWith(['example.com']);
   });
 
   it('acks again after a lost ack and does not add the hits a second time', async () => {
@@ -112,6 +123,7 @@ describe('SiteVisitsService', () => {
     expect(visits.applyBatch).toHaveBeenCalledTimes(2);
     expect(xray.ackVisits).toHaveBeenCalledTimes(2);
     expect(visits.markAcked).toHaveBeenCalledTimes(1);
+    expect(siteIps.lookupAll).toHaveBeenCalledTimes(1);
   });
 
   it('does not ack when the batch was not stored', async () => {
@@ -121,6 +133,7 @@ describe('SiteVisitsService', () => {
     visits.applyBatch.mockRejectedValue(new Error('db down'));
     await service.pollAll();
     expect(xray.ackVisits).not.toHaveBeenCalled();
+    expect(siteIps.lookupAll).not.toHaveBeenCalled();
   });
 
   it('keeps going when one node fails', async () => {
@@ -146,15 +159,84 @@ describe('SiteVisitsService', () => {
     await first;
   });
 
+  it('stores the last site address and keeps it while DNS still returns it', async () => {
+    const node = server('nl');
+    servers.findEnabled.mockResolvedValue([node]);
+    xray.pullVisits.mockResolvedValue(payload());
+    siteIps.lookupAll.mockResolvedValue(
+      new Map([['example.com', ['203.0.113.10', '203.0.113.9']]]),
+    );
+    countries.code.mockReturnValue('US');
+
+    await service.pollAll();
+
+    expect(countries.code).toHaveBeenCalledWith('203.0.113.10');
+    expect(visits.saveSiteIps).toHaveBeenCalledWith(
+      [{ host: 'example.com', ip: '203.0.113.10', country: 'US' }],
+      expect.any(Date),
+    );
+  });
+
+  it('does not ask DNS again for an address checked in the last 12 hours', async () => {
+    const node = server('nl');
+    servers.findEnabled.mockResolvedValue([node]);
+    xray.pullVisits.mockResolvedValue(payload());
+    visits.currentSiteIps.mockResolvedValue(
+      new Map([['example.com', { ip: '203.0.113.9', updatedAt: new Date() }]]),
+    );
+
+    await service.pollAll();
+
+    expect(siteIps.lookupAll).not.toHaveBeenCalled();
+    expect(visits.saveSiteIps).not.toHaveBeenCalled();
+  });
+
+  it('asks DNS again once the stored address is 12 hours old', async () => {
+    const node = server('nl');
+    servers.findEnabled.mockResolvedValue([node]);
+    xray.pullVisits.mockResolvedValue(payload());
+    visits.currentSiteIps.mockResolvedValue(
+      new Map([
+        [
+          'example.com',
+          { ip: '203.0.113.9', updatedAt: new Date(Date.now() - 12 * 60 * 60 * 1000) },
+        ],
+      ]),
+    );
+    siteIps.lookupAll.mockResolvedValue(new Map([['example.com', ['203.0.113.9']]]));
+    countries.code.mockReturnValue('DE');
+
+    await service.pollAll();
+
+    expect(siteIps.lookupAll).toHaveBeenCalledWith(['example.com']);
+    expect(visits.saveSiteIps).toHaveBeenCalledWith(
+      [{ host: 'example.com', ip: '203.0.113.9', country: 'DE' }],
+      expect.any(Date),
+    );
+  });
+
+  it('acks the node even when the site address lookup fails', async () => {
+    const node = server('nl');
+    servers.findEnabled.mockResolvedValue([node]);
+    xray.pullVisits.mockResolvedValue(payload());
+    visits.currentSiteIps.mockRejectedValue(new Error('db down'));
+
+    await service.pollAll();
+
+    expect(xray.ackVisits).toHaveBeenCalledTimes(1);
+  });
+
   it('drops visits older than the ttl and confirmed batches from yesterday', async () => {
     const now = Date.now();
     await service.purge();
     const seen = visits.deleteSeenBefore.mock.calls[0][0] as Date;
     const addresses = visits.deleteIpsUpdatedBefore.mock.calls[0][0] as Date;
     const subscriptions = visits.deleteSubscriptionsUpdatedBefore.mock.calls[0][0] as Date;
+    const sites = visits.deleteSiteIpsUpdatedBefore.mock.calls[0][0] as Date;
     const acked = visits.deleteAckedBefore.mock.calls[0][0] as Date;
     expect(addresses.getTime()).toBe(seen.getTime());
     expect(subscriptions.getTime()).toBe(seen.getTime());
+    expect(sites.getTime()).toBe(seen.getTime());
     expect(now - seen.getTime()).toBeGreaterThan(29 * 24 * 60 * 60 * 1000);
     expect(now - acked.getTime()).toBeGreaterThan(23 * 60 * 60 * 1000);
     expect(now - acked.getTime()).toBeLessThan(25 * 60 * 60 * 1000);
