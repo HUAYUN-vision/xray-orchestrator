@@ -18,7 +18,10 @@ const empty = () => Promise.resolve([]);
   providers: [
     { provide: UsersRepository, useClass: InMemoryUsersRepository },
     { provide: BalanceRepository, useValue: { findByUserId: none } },
-    { provide: TariffsRepository, useValue: { findActive: empty, findActiveById: none } },
+    {
+      provide: TariffsRepository,
+      useValue: { findActive: empty, findActiveById: none, findActiveTrial: none },
+    },
     { provide: ServersRepository, useValue: { findEnabled: empty, findAll: empty } },
     {
       provide: UserKeysRepository,
