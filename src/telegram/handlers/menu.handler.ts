@@ -127,7 +127,7 @@ export class MenuHandler implements BotHandler {
           };
           state = await this.payments.sendInvoice(target, cmd.currency, cmd.amount, cmd.network);
         } else if (cmd!.c === 'link') {
-          state = await this.screens.key(userId, cmd!.keyId);
+          state = await this.screens.key(userId, cmd?.keyId);
         } else {
           state = await this.screens.execute(userId, cmd!);
         }
