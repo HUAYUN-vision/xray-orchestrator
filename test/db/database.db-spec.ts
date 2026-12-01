@@ -22,7 +22,11 @@ import { BalanceRepository } from '../../src/database/repositories/balance.repos
 import { ServersRepository } from '../../src/database/repositories/servers.repository';
 import { SiteVisitsRepository } from '../../src/database/repositories/site-visits.repository';
 import { TrafficRepository } from '../../src/database/repositories/traffic.repository';
-import { UserKeysRepository } from '../../src/database/repositories/user-keys.repository';
+import {
+  KeyRenewError,
+  TrialUsedError,
+  UserKeysRepository,
+} from '../../src/database/repositories/user-keys.repository';
 import { UsersRepository } from '../../src/database/repositories/users.repository';
 
 /** Runs against a real Postgres in Docker: schema sync, constraints and repository queries. */
@@ -326,17 +330,89 @@ describe('Database (db)', () => {
       expect(refund.meta).toEqual({ transactionId: payment?.id, reason: 'creation_failed' });
     });
 
+    it('createTrial claims once and release lets the user claim again', async () => {
+      const first = newKey();
+      await keys.createTrial(first);
+      expect(
+        (await dataSource.getRepository(User).findOneByOrFail({ id: userId })).trialKeyId,
+      ).toBe(first.id);
+      await expect(keys.createTrial(newKey())).rejects.toBeInstanceOf(TrialUsedError);
+      expect(await dataSource.getRepository(UserKey).count()).toBe(1);
+
+      expect(await keys.releaseTrial(first.id)).toBe(true);
+      expect(
+        (await dataSource.getRepository(User).findOneByOrFail({ id: userId })).trialKeyId,
+      ).toBeNull();
+      const second = newKey();
+      await keys.createTrial(second);
+      expect(
+        (await dataSource.getRepository(User).findOneByOrFail({ id: userId })).trialKeyId,
+      ).toBe(second.id);
+    });
+
+    it('renewPaid replaces the term and revertRenew puts the old one back', async () => {
+      const input = newKey(new Date(Date.now() - 1000));
+      await keys.createPaid(input, null);
+      await dataSource.getRepository(UserKey).update(input.id, {
+        trafficLimit: 50,
+        trafficUsed: 50,
+        status: UserKeyStatus.Expired,
+      });
+      const nextTariff = await dataSource.getRepository(Tariff).save({
+        durationDays: 7,
+        price: '10',
+        currency: Currency.RUB,
+      });
+      const expiresAt = new Date(Date.now() + 7 * 86_400_000);
+      const { previous, payment } = await keys.renewPaid(
+        userId,
+        input.id,
+        { tariffId: nextTariff.id, expiresAt, trafficLimit: 1024 },
+        { currency: Currency.RUB, amount: '10', expectedSeqno: 1 },
+      );
+      const row = await dataSource.getRepository(UserKey).findOneByOrFail({ id: input.id });
+      expect(row.status).toBe(UserKeyStatus.Active);
+      expect(row.trafficUsed).toBe(0);
+      expect(row.trafficLimit).toBe(1024);
+      expect(row.tariffId).toBe(nextTariff.id);
+      expect(await rub()).toBe('290.00000000');
+
+      await expect(
+        keys.renewPaid(
+          userId,
+          input.id,
+          { tariffId: nextTariff.id, expiresAt, trafficLimit: null },
+          null,
+        ),
+      ).rejects.toBeInstanceOf(KeyRenewError);
+
+      expect(await keys.revertRenew(input.id, previous, payment, expiresAt)).toBe(true);
+      expect(await keys.revertRenew(input.id, previous, payment, expiresAt)).toBe(false);
+      const back = await dataSource.getRepository(UserKey).findOneByOrFail({ id: input.id });
+      expect(back.tariffId).toBe(tariffId);
+      expect(back.trafficUsed).toBe(50);
+      expect(back.status).toBe(UserKeyStatus.Expired);
+      expect(await rub()).toBe('300.00000000');
+    });
+
     it('expiry: findExpired → markExpired; live and dead ids for node sync', async () => {
       const live = newKey();
       const past = newKey(new Date(Date.now() - 1000));
+      const drained = newKey();
       const deleted = newKey();
-      for (const k of [live, past, deleted]) await keys.createPaid(k, null);
+      for (const k of [live, past, drained, deleted]) await keys.createPaid(k, null);
+      await dataSource.getRepository(UserKey).update(drained.id, {
+        trafficLimit: 100,
+        trafficUsed: 100,
+      });
       await dataSource.getRepository(UserKey).softDelete(deleted.id);
 
       const expired = await keys.findExpired(new Date(), 10);
-      expect(expired.map((k) => k.id)).toEqual([past.id]);
-      expect(await keys.markExpired([past.id, live.id])).toEqual([past.id]);
-      expect(await keys.markExpired([past.id])).toEqual([]);
+      expect(expired.map((k) => k.id)).toEqual([past.id, drained.id]);
+      expect((await keys.markExpired([past.id, drained.id, live.id])).sort()).toEqual(
+        [past.id, drained.id].sort(),
+      );
+      expect(await keys.markExpired([past.id, drained.id])).toEqual([]);
       expect(await keys.findExpired(new Date(), 10)).toEqual([]);
 
       expect(await keys.findLiveIds()).toEqual([live.id]);
@@ -391,7 +467,8 @@ describe('Database (db)', () => {
       const repo = dataSource.getRepository(UserKey);
       const base = { userId: user.id, tariffId: tariff.id };
       const future = new Date(Date.now() + 86_400_000);
-      const [active, expired, past, deleted] = [
+      const [active, expired, past, deleted, drained] = [
+        randomUUID(),
         randomUUID(),
         randomUUID(),
         randomUUID(),
@@ -402,12 +479,13 @@ describe('Database (db)', () => {
         { ...base, id: expired, expiresAt: future, status: UserKeyStatus.Expired },
         { ...base, id: past, expiresAt: new Date(Date.now() - 1000) },
         { ...base, id: deleted, expiresAt: future },
+        { ...base, id: drained, expiresAt: future, trafficLimit: 100, trafficUsed: 100 },
       ]);
       await repo.softDelete(deleted);
 
       const keys = new UserKeysRepository(repo, dataSource);
       expect((await keys.findActive(active))?.id).toBe(active);
-      for (const id of [expired, past, deleted, randomUUID()]) {
+      for (const id of [expired, past, deleted, drained, randomUUID()]) {
         expect(await keys.findActive(id)).toBeNull();
       }
     });

@@ -26,6 +26,14 @@ export class User {
   @Column({ type: 'varchar', length: 8, nullable: true })
   language: string | null;
 
+  /**
+   * Id of the trial key this user already took (D42). Stays set after that key
+   * expires or is removed from the list, so the trial cannot be claimed again.
+   * No foreign key: the value is a marker, and the key row may be soft-deleted.
+   */
+  @Column({ name: 'trial_key_id', type: 'uuid', nullable: true })
+  trialKeyId: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 

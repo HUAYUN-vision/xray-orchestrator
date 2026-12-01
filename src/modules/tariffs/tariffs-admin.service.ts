@@ -4,7 +4,7 @@ import type { Tariff } from '../../database/entities';
 import { type NewTariff, TariffsRepository } from '../../database/repositories/tariffs.repository';
 import { UserKeysRepository } from '../../database/repositories/user-keys.repository';
 
-export type TariffsAdminErrorCode = 'not_found' | 'in_use';
+export type TariffsAdminErrorCode = 'not_found' | 'in_use' | 'trial_taken';
 
 export class TariffsAdminError extends Error {
   constructor(
@@ -52,7 +52,7 @@ export class TariffsAdminService {
   }
 
   async add(input: NewTariff): Promise<TariffChange> {
-    const tariff = await this.tariffs.create(input);
+    const tariff = await this.write(() => this.tariffs.create(input));
     this.logger.log(
       `Tariff ${tariff.id} added: ${tariff.durationDays}d ${tariff.price} ${tariff.currency}`,
     );
@@ -61,7 +61,9 @@ export class TariffsAdminService {
 
   /** New days, price, currency and traffic. Sale status stays as it was. */
   async update(id: string, input: NewTariff): Promise<TariffChange> {
-    if (!(await this.tariffs.update(id, input))) throw new TariffsAdminError('not_found');
+    if (!(await this.write(() => this.tariffs.update(id, input)))) {
+      throw new TariffsAdminError('not_found');
+    }
     const tariff = await this.mustGet(id);
     this.logger.log(
       `Tariff ${tariff.id} updated: ${tariff.durationDays}d ${tariff.price} ${tariff.currency}`,
@@ -71,7 +73,9 @@ export class TariffsAdminService {
 
   /** `active: false` hides the tariff from sale. */
   async setActive(id: string, active: boolean): Promise<TariffChange> {
-    if (!(await this.tariffs.setActive(id, active))) throw new TariffsAdminError('not_found');
+    if (!(await this.write(() => this.tariffs.setActive(id, active)))) {
+      throw new TariffsAdminError('not_found');
+    }
     const tariff = await this.mustGet(id);
     this.logger.log(`Tariff ${tariff.id} ${active ? 'shown' : 'hidden'}`);
     return this.change(tariff);
@@ -105,6 +109,16 @@ export class TariffsAdminService {
     return tariff;
   }
 
+  /** A second active trial hits the partial unique index. */
+  private async write<T>(op: () => Promise<T>): Promise<T> {
+    try {
+      return await op();
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new TariffsAdminError('trial_taken');
+      throw err;
+    }
+  }
+
   private async change(tariff: Tariff): Promise<TariffChange> {
     const [keys, active] = await Promise.all([
       this.keys.countByTariff(tariff.id),
@@ -116,7 +130,15 @@ export class TariffsAdminService {
 
 /** Postgres `foreign_key_violation`. */
 function isForeignKeyViolation(err: unknown): boolean {
-  if (!(err instanceof QueryFailedError)) return false;
-  const driver = err.driverError as { code?: string };
-  return driver.code === '23503';
+  return postgresCode(err) === '23503';
+}
+
+/** Postgres `unique_violation`. The only unique index on tariffs is the one active trial. */
+function isUniqueViolation(err: unknown): boolean {
+  return postgresCode(err) === '23505';
+}
+
+function postgresCode(err: unknown): string | undefined {
+  if (!(err instanceof QueryFailedError)) return undefined;
+  return (err.driverError as { code?: string }).code;
 }

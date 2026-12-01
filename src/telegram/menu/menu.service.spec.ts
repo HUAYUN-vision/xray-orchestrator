@@ -67,10 +67,22 @@ describe('MenuService', () => {
     expect(screen.text).toContain('Трафик: 1,5 ГБ из 100 ГБ');
   });
 
-  it('expired key: no link', async () => {
+  it('expired key: renew and delete, no link', async () => {
     const v = await view({ s: 'k', n: 1, i: K, e: exp, a: 0 });
     expect(v.text).toContain(i18n.t('ru', 'w-expired'));
-    expect(data(v)).toEqual(['h']);
+    expect(data(v)).toEqual([`rn:${K}`, `rm:${K}`, 'h']);
+  });
+
+  it('delete asks for confirmation', async () => {
+    const v = await view({ s: 'k', n: 1, i: K, e: exp, a: 0, x: 'del' });
+    expect(v.text).toContain(i18n.t('ru', 'w-delete-ask'));
+    expect(data(v)).toEqual([`rm!:${K}`, `k:${K}`]);
+  });
+
+  it('home offers the trial when the user has not taken it', async () => {
+    const v = await view({ s: 'h', n: 1, b, k: [], trial: 3 });
+    expect(data(v)).toEqual(['try', 'b', 'g']);
+    expect(buttons(v)[0].text).toContain('3');
   });
 
   it('top-up: payment methods, then amounts, then a chain for crypto', async () => {

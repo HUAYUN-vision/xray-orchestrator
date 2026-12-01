@@ -55,7 +55,7 @@ export function amountBack(target: CustomAmount): string {
 }
 
 /** Messages that report success; the rest are shown as warnings. */
-const OK_MESSAGES = new Set<WidgetMessage>(['ok', 'link', 'inv', 'dep']);
+const OK_MESSAGES = new Set<WidgetMessage>(['ok', 'link', 'inv', 'dep', 'trial', 'renewed', 'del']);
 
 export interface MenuView {
   text: string;
@@ -141,6 +141,14 @@ export class MenuService {
         callback_data: `k:${key[0]}`,
       },
     ]);
+    if (s.trial) {
+      rows.push([
+        {
+          text: `🎁 ${t('w-trial')} · ${s.trial} ${t('w-days')}`,
+          callback_data: 'try',
+        },
+      ]);
+    }
     rows.push([{ text: `🛒 ${t('w-buy')}`, callback_data: 'b' }]);
     if (s.f) rows.push([{ text: `💳 ${t('w-topup')}`, callback_data: 'd' }]);
     rows.push([{ text: `🌐 ${t('menu-language')}`, callback_data: LANGUAGE_SCREEN }]);
@@ -148,19 +156,22 @@ export class MenuService {
   }
 
   private tariffs(s: TariffsState, t: T) {
-    const lines = [`🛒 <b>${t('w-tariffs')}</b>`];
+    const lines = [`🛒 <b>${t(s.k ? 'w-renew-title' : 'w-tariffs')}</b>`];
     if (s.t.length === 0) lines.push(`<i>${t('w-no-tariffs')}</i>`);
     const rows: Row[] = s.t.map(([id, days, price, currency]) => [
-      { text: `${days} ${t('w-days')} — ${money(price, currency)}`, callback_data: `t:${id}` },
+      {
+        text: `${days} ${t('w-days')} — ${money(price, currency)}`,
+        callback_data: s.k ? `rt:${id}` : `t:${id}`,
+      },
     ]);
-    rows.push([{ text: `⬅️ ${t('w-back')}`, callback_data: 'h' }]);
+    rows.push([{ text: `⬅️ ${t('w-back')}`, callback_data: s.k ? `k:${s.k}` : 'h' }]);
     return { lines, rows };
   }
 
   /** Only the currencies the user can afford get a pay button. */
   private pay(s: PayState, t: T) {
     const lines = [
-      `🧾 <b>${t('w-pay-title')}: ${s.d} ${t('w-days')}</b>`,
+      `🧾 <b>${t(s.k ? 'w-renew-title' : 'w-pay-title')}: ${s.d} ${t('w-days')}</b>`,
       '',
       `💰 ${balances(s.b)}`,
     ];
@@ -168,7 +179,7 @@ export class MenuService {
     const rows: Row[] = affordable.map(([c, amount]) => [
       {
         text: `${t('w-pay')} ${money(amount, c)}`,
-        callback_data: `p:${s.i}:${c}:${s.q}:${amount}`,
+        callback_data: s.k ? `rx:${s.i}:${c}:${s.q}:${amount}` : `p:${s.i}:${c}:${s.q}:${amount}`,
       },
     ]);
     if (affordable.length < s.o.length) {
@@ -177,17 +188,31 @@ export class MenuService {
       if (affordable.length === 0) lines.push(`<i>${t('w-m-funds')}</i>`);
     }
     if (s.f) rows.push([{ text: `💳 ${t('w-topup')}`, callback_data: 'd' }]);
-    rows.push([{ text: `⬅️ ${t('w-back')}`, callback_data: 'b' }]);
+    rows.push([{ text: `⬅️ ${t('w-back')}`, callback_data: s.k ? `rn:${s.k}` : 'b' }]);
     return { lines, rows };
   }
 
   private key(s: KeyState, t: T, locale: Locale, url: string | null) {
-    const lines = [`🔑 <b>${s.i.slice(0, 8)}</b>`, till(t, s.a, s.e)];
+    const lines = [`🔑 <b>${s.i.slice(0, 8)}</b>`, till(t, s.a, s.e, s.tr)];
     if (s.tr) lines.push(esc(trafficLine(this.i18n, locale, s.tr[0], s.tr[1])));
     const rows: Row[] = [];
     if (url) {
       lines.push('', t('w-howto'), '', `<code>${esc(url)}</code>`);
       rows.push([{ text: t('sub-copy'), copy_text: { text: url } }]);
+    }
+    if (s.a === 0 && s.x === 'del') {
+      lines.push('', t('w-delete-ask'));
+      rows.push(
+        [{ text: t('w-delete-yes'), callback_data: `rm!:${s.i}` }],
+        [{ text: `⬅️ ${t('w-back')}`, callback_data: `k:${s.i}` }],
+      );
+      return { lines, rows };
+    }
+    if (s.a === 0) {
+      rows.push(
+        [{ text: t('w-renew'), callback_data: `rn:${s.i}` }],
+        [{ text: t('w-delete'), callback_data: `rm:${s.i}` }],
+      );
     }
     rows.push([{ text: `⬅️ ${t('w-back')}`, callback_data: 'h' }]);
     return { lines, rows };
@@ -279,7 +304,9 @@ const BUTTON_TEXT_MAX = 64;
 
 function keyButton(t: T, locale: Locale, i18n: I18nService, key: HomeState['k'][number]): string {
   const [id, exp, active, used, limit] = key;
-  const base = `${active ? '🟢' : '⚪️'} ${id.slice(0, 8)} · ${till(t, active, exp)}`;
+  const traffic =
+    used === undefined ? undefined : ([used, limit ?? null] as [number, number | null]);
+  const base = `${active ? '🟢' : '⚪️'} ${id.slice(0, 8)} · ${till(t, active, exp, traffic)}`;
   if (used === undefined) return base;
   const withTraffic = `${base} · ${trafficRatio(i18n, locale, used, limit ?? null)}`;
   return withTraffic.length <= BUTTON_TEXT_MAX ? withTraffic : base;
@@ -291,8 +318,10 @@ function balances(b: Balances): string {
     .join(' · ');
 }
 
-function till(t: T, active: 0 | 1, exp: number): string {
-  return active ? `${t('w-until')} ${date(exp)}` : t('w-expired');
+function till(t: T, active: 0 | 1, exp: number, tr?: [number, number | null]): string {
+  if (active) return `${t('w-until')} ${date(exp)}`;
+  if (tr && tr[1] != null && tr[0] >= tr[1] && exp * 1000 > Date.now()) return t('w-traffic-out');
+  return t('w-expired');
 }
 
 function chunk<V>(items: V[], size: number): V[][] {

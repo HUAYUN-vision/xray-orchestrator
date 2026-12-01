@@ -28,6 +28,7 @@ describe('WidgetScreensService', () => {
       tariffs: {
         findActive: jest.fn().mockResolvedValue([tariff]),
         findActiveById: jest.fn().mockResolvedValue(tariff),
+        findActiveTrial: jest.fn().mockResolvedValue(null),
       },
       keys: {
         findByUser: jest.fn().mockResolvedValue([key]),
@@ -42,6 +43,7 @@ describe('WidgetScreensService', () => {
       },
       subscription: { buildUrl: jest.fn((id: string) => `https://x.test/api/sub/${id}`) },
       topUps: { presets: jest.fn().mockReturnValue([]) },
+      users: { findById: jest.fn().mockResolvedValue({ id: U, trialKeyId: null }) },
     };
     service = new WidgetScreensService(
       deps.balances as never,
@@ -50,6 +52,7 @@ describe('WidgetScreensService', () => {
       deps.purchase as never,
       deps.subscription as never,
       deps.topUps as never,
+      deps.users as never,
     );
   });
 
@@ -93,6 +96,24 @@ describe('WidgetScreensService', () => {
     await expect(run({ c: 'key', keyId: K })).resolves.toMatchObject({ s: 'k', a: 1, u: 1 });
     deps.keys.findOwned.mockResolvedValue(null);
     await expect(run({ c: 'key', keyId: K })).resolves.toMatchObject({ s: 'h', m: 'gone' });
+  });
+
+  it('home offers the trial length when the user has not claimed it', async () => {
+    deps.tariffs.findActiveTrial.mockResolvedValue({ ...tariff, durationDays: 3, price: '0' });
+    await expect(run({ c: 'home' })).resolves.toMatchObject({ trial: 3 });
+    deps.users.findById.mockResolvedValue({ id: U, trialKeyId: K });
+    const taken = await run({ c: 'home' });
+    expect(taken).not.toHaveProperty('trial');
+  });
+
+  it('a key that used up its traffic is not active', async () => {
+    deps.keys.findOwned.mockResolvedValue({
+      ...key,
+      trafficLimit: 100,
+      trafficUsed: 100,
+    });
+    await expect(run({ c: 'key', keyId: K })).resolves.toMatchObject({ s: 'k', a: 0 });
+    await expect(service.subscriptionUrl(U, K)).resolves.toBeNull();
   });
 
   it('expired key has no subscription URL', async () => {

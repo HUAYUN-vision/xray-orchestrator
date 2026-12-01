@@ -3,10 +3,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import BigNumber from 'bignumber.js';
 import type { Tariff, Transaction, UserKey } from '../../database/entities';
 import { Currency } from '../../database/enums';
+import { keyIsLive } from '../../database/key-live';
+import type { ServerWithKey } from '../../database/repositories/servers.repository';
 import { ServersRepository } from '../../database/repositories/servers.repository';
 import { TariffsRepository } from '../../database/repositories/tariffs.repository';
 import {
+  KeyRenewError,
   type KeyPayment,
+  TrialUsedError,
   UserKeysRepository,
 } from '../../database/repositories/user-keys.repository';
 import { ExchangeRatesService, RatesUnavailableError } from '../rates/exchange-rates.service';
@@ -20,7 +24,15 @@ const CURRENCIES = Object.values(Currency);
 
 export class KeyPurchaseError extends Error {
   constructor(
-    readonly reason: 'tariff_not_found' | 'no_servers' | 'creation_failed' | 'price_changed',
+    readonly reason:
+      | 'tariff_not_found'
+      | 'no_servers'
+      | 'creation_failed'
+      | 'price_changed'
+      | 'trial_unavailable'
+      | 'trial_used'
+      | 'key_not_found'
+      | 'key_active',
     detail?: string,
   ) {
     super(detail ? `${reason}: ${detail}` : reason);
@@ -37,6 +49,11 @@ export interface PurchaseRequest {
   expectedSeqno?: number;
   /** Price shown to the user; the purchase fails with `price_changed` if it is now higher. */
   expectedAmount?: string;
+}
+
+/** Paying to extend a key that no longer works. The tariff replaces the previous one. */
+export interface RenewRequest extends PurchaseRequest {
+  keyId: string;
 }
 
 /** Tariff price in one balance currency. */
@@ -99,14 +116,7 @@ export class KeyPurchaseService {
       await this.payment(tariff, req),
     );
 
-    const results = await Promise.allSettled(servers.map((s) => this.xray.addClient(s, keyId)));
-    const failedServers: string[] = [];
-    results.forEach((r, i) => {
-      if (r.status === 'rejected') {
-        failedServers.push(servers[i].code);
-        this.logger.warn(`Key ${keyId} not added to ${servers[i].code}: ${String(r.reason)}`);
-      }
-    });
+    const failedServers = await this.place(keyId, servers);
 
     if (failedServers.length === servers.length) {
       await this.keys.cancelPaid(keyId, payment, 'creation_failed');
@@ -118,6 +128,129 @@ export class KeyPurchaseService {
         (payment ? `, ${payment.amount} ${payment.currency})` : ', free)'),
     );
     return { key, subscriptionUrl, payment, failedServers };
+  }
+
+  /**
+   * Gives the user the active trial tariff once. Same placement as a purchase,
+   * without a payment. A claim that no server accepts is released and can be repeated.
+   */
+  async claimTrial(userId: string): Promise<PurchaseResult> {
+    const tariff = await this.tariffs.findActiveTrial();
+    if (!tariff) throw new KeyPurchaseError('trial_unavailable');
+
+    const servers = await this.servers.findEnabled();
+    if (servers.length === 0) throw new KeyPurchaseError('no_servers');
+
+    const keyId = randomUUID();
+    const subscriptionUrl = this.subscription.buildUrl(keyId);
+    let key: UserKey;
+    try {
+      key = await this.keys.createTrial({
+        id: keyId,
+        userId,
+        tariffId: tariff.id,
+        expiresAt: new Date(Date.now() + tariff.durationDays * DAY_MS),
+        trafficLimit: tariff.trafficLimit,
+      });
+    } catch (err) {
+      if (err instanceof TrialUsedError) throw new KeyPurchaseError('trial_used');
+      throw err;
+    }
+
+    const failedServers = await this.place(keyId, servers);
+    if (failedServers.length === servers.length) {
+      await this.keys.releaseTrial(keyId);
+      throw new KeyPurchaseError('creation_failed', `no server accepted trial key ${keyId}`);
+    }
+
+    this.logger.log(`User ${userId} claimed trial key ${keyId} (tariff ${tariff.id})`);
+    return { key, subscriptionUrl, payment: null, failedServers };
+  }
+
+  /**
+   * Extends a key that no longer works, on any shop tariff. The UUID stays.
+   * Time starts now, the new limit replaces the old one, used traffic goes back to zero.
+   * If no server accepts the client, the charge is returned and the old term is restored.
+   */
+  async renew(req: RenewRequest): Promise<PurchaseResult> {
+    const tariff = await this.tariffs.findActiveById(req.tariffId);
+    if (!tariff) throw new KeyPurchaseError('tariff_not_found', req.tariffId);
+
+    const servers = await this.servers.findEnabled();
+    if (servers.length === 0) throw new KeyPurchaseError('no_servers');
+
+    const owned = await this.keys.findOwned(req.keyId, req.userId);
+    if (!owned) throw new KeyPurchaseError('key_not_found', req.keyId);
+    if (keyIsLive(owned)) throw new KeyPurchaseError('key_active', req.keyId);
+
+    const subscriptionUrl = this.subscription.buildUrl(req.keyId);
+    const expiresAt = new Date(Date.now() + tariff.durationDays * DAY_MS);
+    let renewed: Awaited<ReturnType<UserKeysRepository['renewPaid']>>;
+    try {
+      renewed = await this.keys.renewPaid(
+        req.userId,
+        req.keyId,
+        { tariffId: tariff.id, expiresAt, trafficLimit: tariff.trafficLimit },
+        await this.payment(tariff, req),
+      );
+    } catch (err) {
+      if (err instanceof KeyRenewError) {
+        throw new KeyPurchaseError(
+          err.reason === 'gone' ? 'key_not_found' : 'key_active',
+          req.keyId,
+        );
+      }
+      throw err;
+    }
+
+    const failedServers = await this.place(req.keyId, servers);
+    if (failedServers.length === servers.length) {
+      await this.keys.revertRenew(req.keyId, renewed.previous, renewed.payment, expiresAt);
+      throw new KeyPurchaseError('creation_failed', `no server accepted renewed key ${req.keyId}`);
+    }
+
+    this.logger.log(
+      `User ${req.userId} renewed key ${req.keyId} (tariff ${tariff.id}` +
+        (renewed.payment ? `, ${renewed.payment.amount} ${renewed.payment.currency})` : ', free)'),
+    );
+    return {
+      key: renewed.key,
+      subscriptionUrl,
+      payment: renewed.payment,
+      failedServers,
+    };
+  }
+
+  /**
+   * Removes a key that no longer works from the list and from every server.
+   * A live key is refused. Nodes that are down are cleaned by the next sync.
+   */
+  async discard(userId: string, keyId: string): Promise<void> {
+    const result = await this.keys.discardOwned(userId, keyId);
+    if (result === 'gone') throw new KeyPurchaseError('key_not_found', keyId);
+    if (result === 'live') throw new KeyPurchaseError('key_active', keyId);
+
+    const servers = await this.servers.findAll();
+    const removed = await Promise.allSettled(servers.map((s) => this.xray.removeClient(s, keyId)));
+    removed.forEach((r, i) => {
+      if (r.status === 'rejected') {
+        this.logger.warn(`Key ${keyId} not removed from ${servers[i].code}: ${String(r.reason)}`);
+      }
+    });
+    this.logger.log(`User ${userId} deleted key ${keyId}`);
+  }
+
+  /** Adds the client to every server. Returns the codes that refused it. */
+  private async place(keyId: string, servers: ServerWithKey[]): Promise<string[]> {
+    const results = await Promise.allSettled(servers.map((s) => this.xray.addClient(s, keyId)));
+    const failedServers: string[] = [];
+    results.forEach((r, i) => {
+      if (r.status === 'rejected') {
+        failedServers.push(servers[i].code);
+        this.logger.warn(`Key ${keyId} not added to ${servers[i].code}: ${String(r.reason)}`);
+      }
+    });
+    return failedServers;
   }
 
   /**

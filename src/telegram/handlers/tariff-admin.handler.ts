@@ -42,7 +42,7 @@ const PRICE_RE = /^\d{1,12}(?:[.,]\d{1,2})?$/;
 const TRAFFIC_RE = /^(\d{1,7})(?:gb|g)?$/i;
 const UNLIMITED = new Set(['0', '-', 'inf', 'unlim']);
 
-type Field = 'days' | 'price' | 'currency' | 'traffic';
+type Field = 'days' | 'price' | 'currency' | 'traffic' | 'trial';
 type Parsed =
   | { ok: true; value: NewTariff }
   | { ok: false; reason: 'usage' }
@@ -288,7 +288,8 @@ export class TariffAdminHandler implements BotHandler {
     });
     keyboard.text(ctx.t('admin-btn-refresh'), 'trf:list');
 
-    const active = list.filter((s) => s.tariff.active).length;
+    // The trial tariff is active but not in the shop, so it does not fill the 6 slots.
+    const active = list.filter((s) => s.tariff.active && !s.tariff.trial).length;
     const body = lines.length
       ? `${ctx.t('admin-tariffs-title')}\n\n${lines.join('\n')}`
       : ctx.t('admin-tariffs-empty');
@@ -328,7 +329,12 @@ export class TariffAdminHandler implements BotHandler {
 
   private errorNote(ctx: BotContext, err: unknown): string {
     if (err instanceof TariffsAdminError) {
-      return ctx.t(err.code === 'in_use' ? 'admin-tariff-in-use' : 'admin-tariff-not-found');
+      const key = {
+        in_use: 'admin-tariff-in-use',
+        trial_taken: 'admin-tariff-trial-taken',
+        not_found: 'admin-tariff-not-found',
+      }[err.code];
+      return ctx.t(key);
     }
     this.logger.error(`Tariff admin action failed: ${String(err)}`);
     return ctx.t('admin-error');
@@ -375,7 +381,8 @@ function fullLabel(ctx: BotContext, tariff: Tariff): string {
     tariff.trafficLimit === null
       ? ctx.t('admin-tariff-unlimited')
       : ctx.t('admin-tariff-traffic', { gb: formatGb(tariff.trafficLimit) });
-  return `${tariff.durationDays} ${ctx.t('w-days')} · ${price}, ${traffic}`;
+  const trial = tariff.trial ? `, ${ctx.t('admin-tariff-trial')}` : '';
+  return `${tariff.durationDays} ${ctx.t('w-days')} · ${price}, ${traffic}${trial}`;
 }
 
 /** The add-command line for this tariff, so the admin can copy it and change one field. */
@@ -387,7 +394,8 @@ function specLine(tariff: Tariff): string {
           .div(GIB)
           .integerValue(BigNumber.ROUND_HALF_UP)
           .toFixed(0);
-  return `${tariff.durationDays} ${trimZeros(tariff.price)} ${tariff.currency} ${gb}`;
+  const trial = tariff.trial ? ' trial' : '';
+  return `${tariff.durationDays} ${trimZeros(tariff.price)} ${tariff.currency} ${gb}${trial}`;
 }
 
 function trimZeros(amount: string): string {
@@ -406,7 +414,7 @@ function buttonText(mark: string, label: string): string {
 
 function parseTariffAdd(raw: string): Parsed {
   const parts = raw.trim() ? raw.trim().split(/\s+/) : [];
-  if (parts.length < 2 || parts.length > 4) return { ok: false, reason: 'usage' };
+  if (parts.length < 2 || parts.length > 5) return { ok: false, reason: 'usage' };
 
   if (!DAYS_RE.test(parts[0])) return { ok: false, reason: 'invalid', field: 'days' };
   const durationDays = Number(parts[0]);
@@ -421,7 +429,13 @@ function parseTariffAdd(raw: string): Parsed {
   let currencySet = false;
   let trafficLimit: number | null = null;
   let trafficSet = false;
+  let trial = false;
   for (const part of parts.slice(2)) {
+    if (part.toLowerCase() === 'trial') {
+      if (trial) return { ok: false, reason: 'invalid', field: 'trial' };
+      trial = true;
+      continue;
+    }
     const cur = currencyOf(part);
     if (cur) {
       if (currencySet) return { ok: false, reason: 'invalid', field: 'currency' };
@@ -442,7 +456,10 @@ function parseTariffAdd(raw: string): Parsed {
     trafficSet = true;
   }
 
-  return { ok: true, value: { durationDays, price, currency, trafficLimit } };
+  if (trial && !new BigNumber(price).isZero()) {
+    return { ok: false, reason: 'invalid', field: 'trial' };
+  }
+  return { ok: true, value: { durationDays, price, currency, trafficLimit, trial } };
 }
 
 function currencyOf(token: string): Currency | undefined {

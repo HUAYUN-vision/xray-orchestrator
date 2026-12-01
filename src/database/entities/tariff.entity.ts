@@ -1,4 +1,4 @@
-import { Check, Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Check, Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 import { Currency } from '../enums';
 import { MONEY, bigintToNumber } from '../transformers';
 
@@ -9,6 +9,12 @@ import { MONEY, bigintToNumber } from '../transformers';
 @Entity({ name: 'tariffs' })
 @Check('chk_tariffs_days_positive', 'duration_days > 0')
 @Check('chk_tariffs_price_non_negative', 'price >= 0')
+@Check('chk_tariffs_trial_free', 'NOT trial OR price = 0')
+/** One trial on sale. Hidden trials do not count (D42). */
+@Index('tariffs_one_active_trial', ['trial'], {
+  unique: true,
+  where: '"trial" = true AND "active" = true',
+})
 export class Tariff {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -29,6 +35,13 @@ export class Tariff {
   /** Inactive tariffs are hidden from sale but keep existing keys valid. */
   @Column({ type: 'boolean', default: true })
   active: boolean;
+
+  /**
+   * Trial offer (D42): price is 0, buyers do not see it in the shop.
+   * At most one row has `trial` and `active` both true.
+   */
+  @Column({ type: 'boolean', default: false })
+  trial: boolean;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

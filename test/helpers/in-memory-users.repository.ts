@@ -15,6 +15,10 @@ export class InMemoryUsersRepository implements PublicApi<UsersRepository> {
     return Promise.resolve([...this.users.values()].filter((u) => ids.includes(u.id)));
   }
 
+  findById(id: string): Promise<User | null> {
+    return Promise.resolve([...this.users.values()].find((u) => u.id === id) ?? null);
+  }
+
   findByTelegramId(telegramId: number): Promise<User | null> {
     return Promise.resolve(this.users.get(telegramId) ?? null);
   }
@@ -24,7 +28,14 @@ export class InMemoryUsersRepository implements PublicApi<UsersRepository> {
     const existing = this.users.get(profile.telegramId);
     const user: User = existing
       ? { ...existing, ...profile, updatedAt: now }
-      : { id: randomUUID(), language: null, createdAt: now, updatedAt: now, ...profile };
+      : {
+          id: randomUUID(),
+          language: null,
+          trialKeyId: null,
+          createdAt: now,
+          updatedAt: now,
+          ...profile,
+        };
     this.users.set(profile.telegramId, user);
     return Promise.resolve(user);
   }

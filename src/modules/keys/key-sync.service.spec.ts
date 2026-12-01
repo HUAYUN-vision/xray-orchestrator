@@ -43,6 +43,10 @@ describe('KeySyncService', () => {
   });
 
   describe('expireKeys', () => {
+    beforeEach(() => {
+      keys.findDeadIds.mockImplementation((ids: string[]) => Promise.resolve(ids));
+    });
+
     it('marks expired keys and removes them from all servers, including disabled', async () => {
       keys.findExpired.mockResolvedValueOnce([{ id: A }, { id: B }]);
       await expect(service.expireKeys()).resolves.toBe(2);
@@ -65,6 +69,14 @@ describe('KeySyncService', () => {
       keys.findExpired.mockResolvedValueOnce(full).mockResolvedValueOnce([{ id: A }]);
       await expect(service.expireKeys()).resolves.toBe(101);
       expect(keys.findExpired).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not remove a key that was renewed after it was listed', async () => {
+      keys.findExpired.mockResolvedValueOnce([{ id: A }, { id: B }]);
+      keys.markExpired.mockResolvedValueOnce([A, B]);
+      keys.findDeadIds.mockResolvedValueOnce([A]);
+      await expect(service.expireKeys()).resolves.toBe(2);
+      expect(xray.removeClients).toHaveBeenCalledWith(server('off', false), [A]);
     });
 
     it('does nothing when no key expired', async () => {

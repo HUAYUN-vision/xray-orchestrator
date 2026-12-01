@@ -27,12 +27,22 @@ describe('parseCommand', () => {
       `p:${ID}:usdt:12345:2.41`,
       { c: 'buy', tariffId: ID, currency: Currency.USDT, seqno: 12345, amount: '2.41' },
     ],
+    ['try', { c: 'trial' }],
+    [`rn:${ID}`, { c: 'renewTariffs', keyId: ID }],
+    [`rt:${ID}`, { c: 'renewPay', tariffId: ID }],
+    [
+      `rx:${ID}:rub:7:199.00`,
+      { c: 'renew', tariffId: ID, currency: Currency.RUB, seqno: 7, amount: '199.00' },
+    ],
+    [`rm:${ID}`, { c: 'deleteAsk', keyId: ID }],
+    [`rm!:${ID}`, { c: 'delete', keyId: ID }],
   ])('%s', (data, expected) => {
     expect(parseCommand(data)).toEqual(expected);
   });
 
   it('a purchase command fits the 64-byte request limit', () => {
     expect(Buffer.byteLength(`p:${ID}:usdt:999999999:999999.99`)).toBeLessThanOrEqual(64);
+    expect(Buffer.byteLength(`rx:${ID}:usdt:999999999:999999.99`)).toBeLessThanOrEqual(64);
   });
 
   it.each([

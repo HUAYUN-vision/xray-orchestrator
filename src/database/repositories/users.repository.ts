@@ -22,6 +22,10 @@ export class UsersRepository {
     return this.repo.findBy({ id: In(ids) });
   }
 
+  findById(id: string): Promise<User | null> {
+    return this.repo.findOneBy({ id });
+  }
+
   findByTelegramId(telegramId: number): Promise<User | null> {
     return this.repo.findOneBy({ telegramId });
   }

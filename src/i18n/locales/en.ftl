@@ -52,6 +52,13 @@ w-no-tariffs = No plans available
 w-days = days
 w-until = until
 w-expired = expired
+w-traffic-out = traffic used up
+w-trial = Trial
+w-renew = Renew
+w-renew-title = Renewal
+w-delete = Delete key
+w-delete-yes = Yes, delete
+w-delete-ask = Delete this key? The subscription will stop opening.
 w-pay-title = Payment
 w-pay = Pay
 w-copy = Get subscription link
@@ -80,6 +87,14 @@ w-m-payerr = Top-up is unavailable now, try again later
 w-m-dep = Balance topped up
 w-m-slow = Too fast, wait a couple of seconds
 w-m-err = Something went wrong, try again
+w-m-trial = Trial started
+w-m-tried = The trial was already used
+w-m-notrial = The trial is unavailable now
+w-m-tryfail = Could not start the trial, try again
+w-m-renewed = Key renewed
+w-m-again = Open renewal again
+w-m-del = Key deleted
+w-m-live = This key still works
 
 # Key traffic: used out of the limit (D32)
 traffic-of = { $used } of { $limit }
@@ -156,18 +171,22 @@ admin-progress-del = ⏳ Deleting <b>{ $code }</b> and cleaning the node…
 # Tariff admin: same buttons as servers. Hiding does not touch keys already bought.
 admin-tariffs-title = <b>Tariffs</b>
 admin-tariffs-empty = No tariffs yet.
-admin-tariff-add-hint = Add: /tariff_add &lt;days&gt; &lt;price&gt; [currency] [traffic_gb]
+admin-tariff-add-hint = Add: /tariff_add &lt;days&gt; &lt;price&gt; [currency] [traffic_gb] [trial]
 admin-tariff-edit-hint = Edit: the ✏️ button, then days and price in one message.
 admin-tariff-add-usage =
-    Format: <code>/tariff_add &lt;days&gt; &lt;price&gt; [currency] [traffic_gb]</code>
+    Format: <code>/tariff_add &lt;days&gt; &lt;price&gt; [currency] [traffic_gb] [trial]</code>
     Example: <code>/tariff_add 30 299 rub 100</code>
+    Trial: <code>/tariff_add 3 0 rub 10 trial</code>
     days — from 1 to 3650; price — a number with up to 2 decimals, 0 means free.
     currency: rub, cny, usdt (default rub).
     traffic — gigabytes; omit it or pass 0 for unlimited.
-    Buyers see the 6 shortest tariffs on sale.
+    The word trial at the end makes a trial tariff: the price must be 0, it is hidden from the shop, and only one can be active.
+    Buyers see the 6 shortest tariffs on sale. The trial is not one of them.
 admin-tariff-invalid = Invalid parameter: <b>{ $field }</b>.
 admin-tariff-see-list = List: /tariffs
 admin-tariff-free = free
+admin-tariff-trial = trial
+admin-tariff-trial-taken = A trial tariff is already on sale. Hide it before enabling another.
 admin-tariff-unlimited = unlimited
 admin-tariff-traffic = { $gb } GB
 admin-tariff-keys = keys: { $count }
@@ -178,6 +197,7 @@ admin-tariff-edit-prompt =
     Example: <code>30 299 rub 100</code>
     Now: <code>{ $line }</code>
     A missing currency becomes rub, a missing traffic limit becomes unlimited.
+    Without the word trial the tariff stops being a trial.
     The term and traffic of keys already bought stay as they are. Waiting 10 minutes.
 admin-tariff-edit-usage =
     Format: <code>&lt;days&gt; &lt;price&gt; [currency] [traffic_gb]</code>

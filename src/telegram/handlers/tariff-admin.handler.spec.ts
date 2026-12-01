@@ -17,6 +17,7 @@ const tariff = (over: Partial<Tariff> = {}): Tariff => ({
   price: '299.00000000',
   currency: Currency.RUB,
   trafficLimit: null,
+  trial: false,
   active: true,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   ...over,
@@ -131,9 +132,24 @@ describe('TariffAdminHandler', () => {
         price: '299.5',
         currency: Currency.CNY,
         trafficLimit: 50 * GIB,
+        trial: false,
       });
       expect(c.reply.mock.calls[0][0]).toContain('added and on sale');
       expect(c.reply.mock.calls[0][0]).toContain('List: /tariffs');
+    });
+
+    it('trial is a free hidden offer; a priced trial is rejected', async () => {
+      await handler.add(ctx({ match: '3 0 rub 10 trial' }));
+      expect(tariffs.add).toHaveBeenCalledWith({
+        durationDays: 3,
+        price: '0',
+        currency: Currency.RUB,
+        trafficLimit: 10 * GIB,
+        trial: true,
+      });
+      const priced = ctx({ match: '3 10 trial' });
+      await handler.add(priced);
+      expect(priced.reply.mock.calls[0][0]).toContain('<b>trial</b>');
     });
 
     it('defaults to rub and unlimited; 0 is a free tariff', async () => {
@@ -143,6 +159,7 @@ describe('TariffAdminHandler', () => {
         price: '0',
         currency: Currency.RUB,
         trafficLimit: null,
+        trial: false,
       });
     });
 
@@ -156,7 +173,10 @@ describe('TariffAdminHandler', () => {
     it('no arguments → usage', async () => {
       const c = ctx({ match: '' });
       await handler.add(c);
-      expect(c.reply.mock.calls[0][0]).toContain('Format:');
+      const text = c.reply.mock.calls[0][0] as string;
+      expect(text).toContain('Format:');
+      expect(text).toContain('[trial]');
+      expect(text).toContain('/tariff_add 3 0 rub 10 trial');
       expect(tariffs.add).not.toHaveBeenCalled();
     });
 
@@ -293,6 +313,7 @@ describe('TariffAdminHandler', () => {
         price: '199.5',
         currency: Currency.CNY,
         trafficLimit: 50 * GIB,
+        trial: false,
       });
       const [chatId, messageId, text] = c.api.editMessageText.mock.calls[0] as [
         number,
@@ -316,7 +337,7 @@ describe('TariffAdminHandler', () => {
       await handler.onText(good, jest.fn());
       expect(tariffs.update).toHaveBeenCalledWith(
         ID,
-        expect.objectContaining({ durationDays: 14, price: '0', trafficLimit: null }),
+        expect.objectContaining({ durationDays: 14, price: '0', trafficLimit: null, trial: false }),
       );
     });
 

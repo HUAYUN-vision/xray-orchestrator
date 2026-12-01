@@ -10,6 +10,7 @@ const input = {
   price: '299',
   currency: Currency.RUB,
   trafficLimit: null,
+  trial: false,
 };
 const tariff = (active = true): Tariff => ({
   ...input,

@@ -6,20 +6,33 @@ import { Tariff } from '../entities';
 
 export interface NewTariff {
   durationDays: number;
-  /** Non-negative decimal string. `0` is a free tariff. */
+  /** Non-negative decimal string. `0` is a free tariff. A trial tariff is always `0`. */
   price: string;
   currency: Currency;
   /** Bytes; `null` — unlimited. */
   trafficLimit: number | null;
+  /** Trial offer: hidden from the shop, one active row (D42). */
+  trial: boolean;
 }
 
 @Injectable()
 export class TariffsRepository {
   constructor(@InjectRepository(Tariff) private readonly repo: Repository<Tariff>) {}
 
-  /** Tariffs on sale, shortest first. */
+  /** Tariffs on sale, shortest first. The trial tariff is not in the shop (D42). */
   findActive(): Promise<Tariff[]> {
-    return this.repo.find({ where: { active: true }, order: { durationDays: 'ASC' } });
+    return this.repo.find({
+      where: { active: true, trial: false },
+      order: { durationDays: 'ASC' },
+    });
+  }
+
+  /** The trial tariff on sale, if there is one. */
+  findActiveTrial(): Promise<Tariff | null> {
+    return this.repo.findOne({
+      where: { active: true, trial: true },
+      order: { durationDays: 'ASC' },
+    });
   }
 
   /** Every tariff, on sale first, then shortest. */
@@ -27,8 +40,9 @@ export class TariffsRepository {
     return this.repo.find({ order: { active: 'DESC', durationDays: 'ASC', price: 'ASC' } });
   }
 
+  /** On sale and not a trial. A trial key is claimed, not bought. */
   findActiveById(id: string): Promise<Tariff | null> {
-    return this.repo.findOneBy({ id, active: true });
+    return this.repo.findOneBy({ id, active: true, trial: false });
   }
 
   /** Active or hidden. */
@@ -59,7 +73,8 @@ export class TariffsRepository {
     await this.repo.delete({ id });
   }
 
+  /** Shop tariffs. An active trial does not count: buyers do not see it in the list. */
   countActive(): Promise<number> {
-    return this.repo.countBy({ active: true });
+    return this.repo.countBy({ active: true, trial: false });
   }
 }

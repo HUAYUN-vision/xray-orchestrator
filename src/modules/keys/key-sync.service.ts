@@ -18,7 +18,9 @@ export interface SyncReport {
 
 /**
  * Keeps nodes in line with the database.
- * - expire: every minute, active keys past `expires_at` become `expired` and are removed from nodes;
+ * - expire: every minute, active keys past `expires_at` or over their traffic limit become
+ *   `expired` and are removed from nodes. A key renewed after it was listed is checked
+ *   again and left on the nodes;
  * - sync: every 10 minutes and on start, each enabled node gets missing live keys
  *   (new or returning server, failed purchase step) and loses dead ones (failed removal);
  *   each disabled node loses all our keys (D19).
@@ -52,8 +54,10 @@ export class KeySyncService implements OnApplicationBootstrap {
       for (;;) {
         const batch = await this.keys.findExpired(new Date(), EXPIRE_BATCH);
         if (batch.length === 0) break;
-        const ids = await this.keys.markExpired(batch.map((k) => k.id));
-        total += ids.length;
+        const marked = await this.keys.markExpired(batch.map((k) => k.id));
+        // A renewal can land between the mark and the removal. Drop ids that work again.
+        const ids = await this.keys.findDeadIds(marked);
+        total += marked.length;
         // Best effort: a node that is down now is cleaned up by the next sync.
         const servers = await this.servers.findAll();
         await Promise.allSettled(servers.map((s) => this.removeFrom(s, ids)));

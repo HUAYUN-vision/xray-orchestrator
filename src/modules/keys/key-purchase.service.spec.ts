@@ -1,9 +1,13 @@
 import { Logger } from '@nestjs/common';
 import { InsufficientFundsError } from '../../database/balance-ops';
 import type { Tariff, Transaction, UserKey } from '../../database/entities';
-import { Currency } from '../../database/enums';
+import { Currency, UserKeyStatus } from '../../database/enums';
 import type { ServerWithKey } from '../../database/repositories/servers.repository';
-import type { NewUserKey } from '../../database/repositories/user-keys.repository';
+import {
+  KeyRenewError,
+  TrialUsedError,
+  type NewUserKey,
+} from '../../database/repositories/user-keys.repository';
 import { RatesUnavailableError } from '../rates/exchange-rates.service';
 import { XrayNodeError } from '../xray/xray-node.client';
 import { KeyPurchaseError, KeyPurchaseService } from './key-purchase.service';
@@ -22,11 +26,20 @@ const paymentTx = { id: 'tx1', userId: U, amount: '199.00000000', currency: Curr
 
 describe('KeyPurchaseService', () => {
   let deps: {
-    tariffs: { findActiveById: jest.Mock };
-    servers: { findEnabled: jest.Mock };
-    keys: { createPaid: jest.Mock; cancelPaid: jest.Mock };
+    tariffs: { findActiveById: jest.Mock; findActiveTrial: jest.Mock };
+    servers: { findEnabled: jest.Mock; findAll: jest.Mock };
+    keys: {
+      createPaid: jest.Mock;
+      cancelPaid: jest.Mock;
+      createTrial: jest.Mock;
+      releaseTrial: jest.Mock;
+      findOwned: jest.Mock;
+      renewPaid: jest.Mock;
+      revertRenew: jest.Mock;
+      discardOwned: jest.Mock;
+    };
     rates: { convert: jest.Mock };
-    xray: { addClient: jest.Mock };
+    xray: { addClient: jest.Mock; removeClient: jest.Mock };
     subscription: { buildUrl: jest.Mock };
   };
   let service: KeyPurchaseService;
@@ -37,8 +50,16 @@ describe('KeyPurchaseService', () => {
 
   beforeEach(() => {
     deps = {
-      tariffs: { findActiveById: jest.fn().mockResolvedValue(tariff) },
-      servers: { findEnabled: jest.fn().mockResolvedValue([server('nl'), server('de')]) },
+      tariffs: {
+        findActiveById: jest.fn().mockResolvedValue(tariff),
+        findActiveTrial: jest
+          .fn()
+          .mockResolvedValue({ ...tariff, price: '0', trial: true, durationDays: 3 }),
+      },
+      servers: {
+        findEnabled: jest.fn().mockResolvedValue([server('nl'), server('de')]),
+        findAll: jest.fn().mockResolvedValue([server('nl'), server('de')]),
+      },
       keys: {
         createPaid: jest.fn((key: NewUserKey, payment: unknown) =>
           Promise.resolve({
@@ -47,13 +68,52 @@ describe('KeyPurchaseService', () => {
           }),
         ),
         cancelPaid: jest.fn().mockResolvedValue(true),
+        createTrial: jest.fn((key: NewUserKey) => Promise.resolve(key as UserKey)),
+        releaseTrial: jest.fn().mockResolvedValue(true),
+        findOwned: jest.fn().mockResolvedValue({
+          id: 'key-1',
+          status: UserKeyStatus.Expired,
+          expiresAt: new Date(Date.now() - 1000),
+          trafficLimit: null,
+          trafficUsed: 0,
+        }),
+        renewPaid: jest.fn(
+          (
+            userId: string,
+            keyId: string,
+            next: { tariffId: string; expiresAt: Date; trafficLimit: number | null },
+            payment: unknown,
+          ) =>
+            Promise.resolve({
+              key: {
+                id: keyId,
+                userId,
+                ...next,
+                status: UserKeyStatus.Active,
+                trafficUsed: 0,
+              } as UserKey,
+              payment: payment ? (paymentTx as Transaction) : null,
+              previous: {
+                tariffId: 'old',
+                status: UserKeyStatus.Expired,
+                expiresAt: new Date(0),
+                trafficLimit: 10,
+                trafficUsed: 10,
+              },
+            }),
+        ),
+        revertRenew: jest.fn().mockResolvedValue(true),
+        discardOwned: jest.fn().mockResolvedValue('ok'),
       },
       rates: {
         convert: jest
           .fn()
           .mockResolvedValue({ amount: '16.06043243', rate: '0.080705', ratesDate: 'd' }),
       },
-      xray: { addClient: jest.fn().mockResolvedValue(undefined) },
+      xray: {
+        addClient: jest.fn().mockResolvedValue(undefined),
+        removeClient: jest.fn().mockResolvedValue(undefined),
+      },
       subscription: { buildUrl: jest.fn((id: string) => `https://x.test/api/sub/${id}`) },
     };
     service = new KeyPurchaseService(
@@ -179,5 +239,76 @@ describe('KeyPurchaseService', () => {
     );
     await expect(buy()).rejects.toThrow(InsufficientFundsError);
     expect(deps.xray.addClient).not.toHaveBeenCalled();
+  });
+
+  it('claims a trial once and releases it when no server accepts the key', async () => {
+    const res = await service.claimTrial(U);
+    expect(deps.keys.createTrial).toHaveBeenCalled();
+    expect(res.payment).toBeNull();
+    expect(deps.xray.addClient).toHaveBeenCalledTimes(2);
+
+    deps.xray.addClient.mockRejectedValue(new XrayNodeError('nl', 'unreachable', 'x'));
+    await expect(service.claimTrial(U)).rejects.toMatchObject({ reason: 'creation_failed' });
+    expect(deps.keys.releaseTrial).toHaveBeenCalled();
+  });
+
+  it('reports a trial that was already taken', async () => {
+    deps.keys.createTrial.mockRejectedValue(new TrialUsedError());
+    await expect(service.claimTrial(U)).rejects.toMatchObject({ reason: 'trial_used' });
+    expect(deps.xray.addClient).not.toHaveBeenCalled();
+  });
+
+  it('renews a dead key on another tariff and restores it if no server accepts', async () => {
+    const res = await service.renew({
+      userId: U,
+      keyId: 'key-1',
+      tariffId: 't1',
+      currency: Currency.RUB,
+      expectedSeqno: 5,
+      expectedAmount: '199.00',
+    });
+    expect(res.key.id).toBe('key-1');
+    const next = deps.keys.renewPaid.mock.calls[0][2] as { trafficLimit: number | null };
+    expect(next.trafficLimit).toBeNull();
+    expect(deps.xray.addClient).toHaveBeenCalledWith(expect.anything(), 'key-1');
+
+    deps.xray.addClient.mockRejectedValue(new XrayNodeError('nl', 'unreachable', 'x'));
+    await expect(
+      service.renew({ userId: U, keyId: 'key-1', tariffId: 't1', currency: Currency.RUB }),
+    ).rejects.toMatchObject({ reason: 'creation_failed' });
+    expect(deps.keys.revertRenew).toHaveBeenCalled();
+  });
+
+  it('does not renew a key that still works', async () => {
+    deps.keys.findOwned.mockResolvedValue({
+      id: 'key-1',
+      status: UserKeyStatus.Active,
+      expiresAt: new Date(Date.now() + 86_400_000),
+      trafficLimit: null,
+      trafficUsed: 0,
+    });
+    await expect(
+      service.renew({ userId: U, keyId: 'key-1', tariffId: 't1', currency: Currency.RUB }),
+    ).rejects.toMatchObject({ reason: 'key_active' });
+    expect(deps.keys.renewPaid).not.toHaveBeenCalled();
+  });
+
+  it('maps a renewal race that finds the key alive again', async () => {
+    deps.keys.renewPaid.mockRejectedValue(new KeyRenewError('live'));
+    await expect(
+      service.renew({ userId: U, keyId: 'key-1', tariffId: 't1', currency: Currency.RUB }),
+    ).rejects.toMatchObject({ reason: 'key_active' });
+  });
+
+  it('deletes a dead key and asks every server to drop it', async () => {
+    await service.discard(U, 'key-1');
+    expect(deps.keys.discardOwned).toHaveBeenCalledWith(U, 'key-1');
+    expect(deps.xray.removeClient).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not delete a key that still works', async () => {
+    deps.keys.discardOwned.mockResolvedValue('live');
+    await expect(service.discard(U, 'key-1')).rejects.toMatchObject({ reason: 'key_active' });
+    expect(deps.xray.removeClient).not.toHaveBeenCalled();
   });
 });
