@@ -9,6 +9,7 @@ import { GrammyError, HttpError } from 'grammy';
 import { AppConfigService } from '../config/app-config.service';
 import type { AppBot } from './bot-context';
 import type { BotHandler } from './bot-handler.interface';
+import { telegramUserRateLimit } from './rate-limit';
 import { ALLOWED_UPDATES, BOT, BOT_HANDLERS } from './telegram.constants';
 
 type AllowedUpdates = NonNullable<Parameters<AppBot['api']['setWebhook']>[1]>['allowed_updates'];
@@ -25,6 +26,9 @@ export class TelegramService implements OnApplicationBootstrap, OnApplicationShu
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
+    // Before handlers: every later api call, including setWebhook, goes through it.
+    // Calls without chat_id are not delayed. Per user: 5 calls / 5 s (D50).
+    this.bot.api.config.use(telegramUserRateLimit());
     for (const handler of this.handlers) handler.register(this.bot);
     this.bot.catch((err) => this.logUpdateError(err.error, err.ctx.update.update_id));
 

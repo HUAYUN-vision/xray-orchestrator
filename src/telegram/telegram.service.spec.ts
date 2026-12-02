@@ -13,7 +13,10 @@ function makeBot() {
     stop: jest.fn().mockResolvedValue(undefined),
     isRunning: jest.fn().mockReturnValue(true),
     botInfo: { username: 'test_bot' },
-    api: { setWebhook: jest.fn().mockResolvedValue(true) },
+    api: {
+      setWebhook: jest.fn().mockResolvedValue(true),
+      config: { use: jest.fn() },
+    },
   };
 }
 
@@ -37,6 +40,7 @@ describe('TelegramService', () => {
 
     await service.onApplicationBootstrap();
 
+    expect(bot.api.config.use).toHaveBeenCalledWith(expect.any(Function));
     expect(handler.register).toHaveBeenCalledWith(bot);
     expect(bot.catch).toHaveBeenCalled();
     expect(bot.start).toHaveBeenCalledWith(
