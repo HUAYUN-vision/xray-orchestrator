@@ -9,7 +9,7 @@ import type { SubscriptionPageContent } from './subscription-page';
 import { SubscriptionController } from './subscription.controller';
 import { SubscriptionService } from './subscription.service';
 
-const KEY = '0b3f2c1e-8a7d-4c3b-9e2f-1a2b3c4d5e6f';
+const VALUE = '0b3f2c1e-8a7d-4c3b-9e2f-1a2b3c4d5e6f';
 const BROWSER =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15';
 const HTML_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
@@ -85,7 +85,7 @@ describe('SubscriptionController', () => {
     const server = httpServer(app);
 
     const json = await request(server)
-      .get(`/api/sub/${KEY}`)
+      .get(`/api/sub/${VALUE}`)
       .set('User-Agent', 'Happ/2.14.1/ios')
       .set('Accept', HTML_ACCEPT)
       .expect(200);
@@ -93,7 +93,7 @@ describe('SubscriptionController', () => {
     expect(json.body).toEqual([{ secret: 'reality-key' }]);
 
     const html = await request(server)
-      .get(`/api/sub/${KEY}`)
+      .get(`/api/sub/${VALUE}`)
       .set('User-Agent', BROWSER)
       .set('Accept', HTML_ACCEPT)
       .expect(200);
@@ -105,14 +105,14 @@ describe('SubscriptionController', () => {
     expect(html.text).not.toContain('reality-key');
 
     const preview = await request(server)
-      .get(`/api/sub/${KEY}`)
+      .get(`/api/sub/${VALUE}`)
       .set('User-Agent', 'TelegramBot (like TwitterBot)')
       .set('Accept', '*/*')
       .expect(200);
     expect(preview.headers['content-type']).toMatch(/text\/html/);
 
     const hiddify = await request(server)
-      .get(`/api/sub/${KEY}`)
+      .get(`/api/sub/${VALUE}`)
       .set('User-Agent', 'HiddifyNext/2.5.7')
       .expect(200);
     expect(hiddify.body).toEqual({ secret: 'reality-key' });
@@ -124,7 +124,7 @@ describe('SubscriptionController', () => {
     build.mockResolvedValue(null);
     const app = await http();
     await request(httpServer(app))
-      .get(`/api/sub/${KEY}`)
+      .get(`/api/sub/${VALUE}`)
       .set('User-Agent', BROWSER)
       .set('Accept', HTML_ACCEPT)
       .expect(404);

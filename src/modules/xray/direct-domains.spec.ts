@@ -150,9 +150,9 @@ describe('direct-domains', () => {
     ]);
     expect(picked[2]).toEqual({ host: 'h000.example', country: 'RU' });
     expect(picked).toHaveLength(VISITED_DIRECT_LIMIT);
-    expect(picked.some((row) => row.host === 'a.example' || row.host === 'h099.example')).toBe(
-      false,
-    );
+    // Two higher-hit hosts take slots, so the filler at this index is the first one past the cap.
+    const pastCap = `h${String(VISITED_DIRECT_LIMIT - 2).padStart(3, '0')}.example`;
+    expect(picked.some((row) => row.host === 'a.example' || row.host === pastCap)).toBe(false);
     expect(
       pickVisitedDirectHosts([
         { host: 'b.example', country: 'CN', hits: 5 },
