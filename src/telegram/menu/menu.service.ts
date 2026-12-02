@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import BigNumber from 'bignumber.js';
 import type { InlineKeyboardButton, InlineKeyboardMarkup } from 'grammy/types';
 import { Currency } from '../../database/enums';
 import type { Locale } from '../../i18n/i18n.constants';
+import { KeyPurchaseService } from '../../modules/keys/key-purchase.service';
+import { RatesUnavailableError } from '../../modules/rates/exchange-rates.service';
 import type { AmountLimits } from '../../modules/payments/top-up.service';
 import {
   USDT_NETWORK_LABEL,
@@ -22,6 +25,7 @@ import type {
 } from '../../widget/widget-state';
 import { formatTrafficBytes, trafficLine, trafficRatio } from '../../common/traffic-text';
 import { date, esc, money, SYMBOL } from './format';
+import { currencyForLocale } from './locale-currency';
 
 /** Callback data of the language screen and of a language choice (`g:<code>`). */
 export const LANGUAGE_SCREEN = 'g';
@@ -74,6 +78,7 @@ export class MenuService {
   constructor(
     private readonly i18n: I18nService,
     private readonly screens: WidgetScreensService,
+    private readonly purchase: KeyPurchaseService,
   ) {}
 
   async view(state: WidgetState, locale: Locale, userId: string): Promise<MenuView> {
@@ -84,7 +89,7 @@ export class MenuService {
         body = this.home(state, t, locale);
         break;
       case 'b':
-        body = this.tariffs(state, t, locale);
+        body = await this.tariffs(state, t, locale);
         break;
       case 't':
         body = this.pay(state, t);
@@ -147,18 +152,42 @@ export class MenuService {
     return { lines, rows };
   }
 
-  private tariffs(s: TariffsState, t: T, locale: Locale) {
+  private async tariffs(s: TariffsState, t: T, locale: Locale) {
     const lines = [`🛒 <b>${t(s.k ? 'w-renew-title' : 'w-tariffs')}</b>`];
     if (s.k) lines.push('', t('w-renew-hint'));
     if (s.t.length === 0) lines.push(`<i>${t('w-no-tariffs')}</i>`);
-    const rows: Row[] = s.t.map(([id, days, price, currency, traffic]) => [
-      {
-        text: tariffButton(t, locale, days, price, currency, traffic),
-        callback_data: s.k ? `rt:${id}` : `t:${id}`,
-      },
-    ]);
+    const display = currencyForLocale(locale);
+    const rows: Row[] = await Promise.all(
+      s.t.map(async ([id, days, price, currency, traffic]) => {
+        const shown = await this.buttonPrice(price, currency, display);
+        return [
+          {
+            text: tariffButton(t, locale, days, shown.price, shown.currency, traffic),
+            callback_data: s.k ? `rt:${id}` : `t:${id}`,
+          },
+        ];
+      }),
+    );
     rows.push([{ text: `⬅️ ${t('w-back')}`, callback_data: s.k ? `k:${s.k}` : 'h' }]);
     return { lines, rows };
+  }
+
+  /**
+   * Tariff price in the language currency. Same rounding as the charge (`priceIn`).
+   * The stored price stays on the tariff. Without a rate the button keeps that price.
+   */
+  private async buttonPrice(
+    price: string,
+    currency: Currency,
+    display: Currency,
+  ): Promise<{ price: string; currency: Currency }> {
+    try {
+      const quote = await this.purchase.priceIn({ price, currency }, display);
+      return { price: trimZeros(quote.amount), currency: display };
+    } catch (err) {
+      if (!(err instanceof RatesUnavailableError)) throw err;
+      return { price: trimZeros(price), currency };
+    }
   }
 
   /** Only the currencies the user can afford get a pay button. */
@@ -326,6 +355,10 @@ function till(t: T, active: 0 | 1, exp: number, tr?: [number, number | null]): s
   if (active) return `${t('w-until')} ${date(exp)}`;
   if (tr && tr[1] != null && tr[0] >= tr[1] && exp * 1000 > Date.now()) return t('w-traffic-out');
   return t('w-expired');
+}
+
+function trimZeros(amount: string): string {
+  return new BigNumber(amount).toFixed();
 }
 
 function chunk<V>(items: V[], size: number): V[][] {

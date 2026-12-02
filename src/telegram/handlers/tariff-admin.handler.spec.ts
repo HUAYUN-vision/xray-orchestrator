@@ -82,16 +82,14 @@ describe('TariffAdminHandler', () => {
     expect(text).toContain('keys: 4');
     expect(text).toContain('/tariff_add');
     expect(text).toContain('✏️');
-    const row = opts.reply_markup.inline_keyboard[0];
-    expect(row.map((b) => b.callback_data)).toEqual([
-      `trf:off:${ID}`,
-      `trf:ed:${ID}`,
-      `trf:del:${ID}`,
-    ]);
-    expect(row[0].text).toContain('30 days');
-    for (const buttons of opts.reply_markup.inline_keyboard) {
+    const rows = opts.reply_markup.inline_keyboard;
+    expect(rows[0].map((b) => b.callback_data)).toEqual([`trf:off:${ID}`]);
+    expect(rows[0][0].text).toBe('⏸ 30 days · 299 ₽, unlimited');
+    expect(rows[0][0].text).not.toContain('…');
+    expect(rows[1].map((b) => b.callback_data)).toEqual([`trf:ed:${ID}`, `trf:del:${ID}`]);
+    for (const buttons of rows) {
       for (const b of buttons) {
-        expect(b.text.length).toBeLessThanOrEqual(64);
+        expect(b.text).not.toContain('…');
         expect(Buffer.byteLength(b.callback_data)).toBeLessThanOrEqual(64);
       }
     }

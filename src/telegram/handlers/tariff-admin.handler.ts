@@ -273,11 +273,14 @@ export class TariffAdminHandler implements BotHandler {
     const keyboard = new InlineKeyboard();
     const lines = list.map(({ tariff, keys }) => {
       const label = fullLabel(ctx, tariff);
+      // The label is alone on the row. Sharing it with the icon buttons makes
+      // Telegram draw "…" even when the string itself is complete.
       keyboard
         .text(
-          buttonText(tariff.active ? '⏸' : '▶️', label),
+          `${tariff.active ? '⏸' : '▶️'} ${label}`,
           `trf:${tariff.active ? 'off' : 'on'}:${tariff.id}`,
         )
+        .row()
         .text('✏️', `trf:ed:${tariff.id}`)
         .text('🗑', `trf:del:${tariff.id}`)
         .row();
@@ -404,12 +407,6 @@ function trimZeros(amount: string): string {
 
 function formatGb(bytes: number): string {
   return new BigNumber(bytes).div(GIB).decimalPlaces(2, BigNumber.ROUND_HALF_UP).toFixed();
-}
-
-/** Telegram allows 64 characters on a button. */
-function buttonText(mark: string, label: string): string {
-  const text = `${mark} ${label}`;
-  return text.length <= 64 ? text : `${text.slice(0, 63)}…`;
 }
 
 function parseTariffAdd(raw: string): Parsed {

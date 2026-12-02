@@ -344,7 +344,7 @@ export const ALL_DIRECT_DOMAINS = [
 ];
 
 /** How many visited RU/CN hosts a subscription may add on top of the static list. */
-export const VISITED_DIRECT_LIMIT = 100;
+export const VISITED_DIRECT_LIMIT = 1000;
 
 /** One process re-reads visited hosts at most this often. */
 export const VISITED_DIRECT_CACHE_MS = 10 * 60 * 1000;

@@ -1,5 +1,8 @@
+import BigNumber from 'bignumber.js';
 import { Currency } from '../../database/enums';
+import type { Locale } from '../../i18n/i18n.constants';
 import { I18nService } from '../../i18n/i18n.service';
+import { RatesUnavailableError } from '../../modules/rates/exchange-rates.service';
 import type { WidgetState } from '../../widget/widget-state';
 import { MenuService, type MenuView } from './menu.service';
 
@@ -16,8 +19,16 @@ const data = (v: MenuView) =>
 describe('MenuService', () => {
   const i18n = new I18nService();
   const screens = { subscriptionUrl: jest.fn().mockResolvedValue(URL) };
-  const menu = new MenuService(i18n, screens as never);
-  const view = (s: WidgetState) => menu.view(s, 'ru', 'u1');
+  const purchase = {
+    priceIn: jest.fn((tariff: { price: string; currency: Currency }, currency: Currency) =>
+      Promise.resolve({
+        currency,
+        amount: new BigNumber(tariff.price).decimalPlaces(2, BigNumber.ROUND_UP).toFixed(2),
+      }),
+    ),
+  };
+  const menu = new MenuService(i18n, screens as never, purchase as never);
+  const view = (s: WidgetState, locale: Locale = 'ru') => menu.view(s, locale, 'u1');
 
   it('home: balances, keys as buttons, buy / top-up / language', async () => {
     const v = await view({ s: 'h', n: 1, b, k: [[K, exp, 1]], f: 1 });
@@ -77,6 +88,37 @@ describe('MenuService', () => {
     });
     expect(buttons(buy)[0].text).toBe('30 дн. — 0 ₽ · безлимит');
     expect(data(buy)).toEqual([`t:${T}`, 'h']);
+
+    purchase.priceIn.mockResolvedValueOnce({ currency: Currency.RUB, amount: '1610.50' });
+    const converted = await view({
+      s: 'b',
+      n: 1,
+      t: [[T, 30, '199', Currency.CNY, null]],
+    });
+    expect(buttons(converted)[0].text).toBe('30 дн. — 1610.5 ₽ · безлимит');
+    expect(purchase.priceIn).toHaveBeenCalledWith(
+      { price: '199', currency: Currency.CNY },
+      Currency.RUB,
+    );
+
+    purchase.priceIn.mockResolvedValueOnce({ currency: Currency.USDT, amount: '2.41' });
+    const english = await view(
+      { s: 'b', n: 1, t: [[T, 30, '199', Currency.RUB, 100 * 1024 ** 3]] },
+      'en',
+    );
+    expect(buttons(english)[0].text).toBe('30 days — 2.41 $ · 100 GB');
+    expect(purchase.priceIn).toHaveBeenCalledWith(
+      { price: '199', currency: Currency.RUB },
+      Currency.USDT,
+    );
+
+    purchase.priceIn.mockRejectedValueOnce(new RatesUnavailableError('cbr'));
+    const stored = await view({
+      s: 'b',
+      n: 1,
+      t: [[T, 30, '199', Currency.CNY, null]],
+    });
+    expect(buttons(stored)[0].text).toBe('30 дн. — 199 ¥ · безлимит');
 
     const pay = await view({
       s: 't',

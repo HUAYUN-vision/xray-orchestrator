@@ -3,6 +3,7 @@ import { Bot } from 'grammy';
 import { AppConfigService } from '../config/app-config.service';
 import { DatabaseModule } from '../database/database.module';
 import { I18nModule } from '../i18n/i18n.module';
+import { KeysModule } from '../modules/keys/keys.module';
 import { PaymentsModule } from '../modules/payments/payments.module';
 import { ServersModule } from '../modules/servers/servers.module';
 import { TariffsModule } from '../modules/tariffs/tariffs.module';
@@ -28,7 +29,15 @@ import { TelegramService } from './telegram.service';
 import { WidgetApiService } from './widget-api.service';
 
 @Module({
-  imports: [DatabaseModule, I18nModule, WidgetModule, ServersModule, TariffsModule, PaymentsModule],
+  imports: [
+    DatabaseModule,
+    I18nModule,
+    WidgetModule,
+    KeysModule,
+    ServersModule,
+    TariffsModule,
+    PaymentsModule,
+  ],
   controllers: [TelegramWebhookController],
   providers: [
     {
