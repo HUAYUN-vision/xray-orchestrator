@@ -68,12 +68,16 @@ export function chatIdOf(payload: unknown): string | undefined {
   return undefined;
 }
 
-/** Queues outgoing calls so one user stays within Telegram's 5 / 5 s window. */
+/**
+ * Queues outgoing calls so one user stays within Telegram's 5 / 5 s window.
+ * Calls with no `chat_id` return `prev` directly: an `async` wrapper would add
+ * a microtask to every startup call (`getMyName`, `setMyCommands`, …).
+ */
 export function telegramUserRateLimit(limiter = new ChatRateLimiter()): Transformer {
-  return async (prev, method, payload, signal) => {
+  return (prev, method, payload, signal) => {
     const chatId = chatIdOf(payload);
-    if (chatId) await limiter.take(chatId, signal);
-    return prev(method, payload, signal);
+    if (!chatId) return prev(method, payload, signal);
+    return limiter.take(chatId, signal).then(() => prev(method, payload, signal));
   };
 }
 
