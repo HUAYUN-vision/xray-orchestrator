@@ -22,11 +22,13 @@ language-unknown = Unknown language "{ $code }". Available: { $codes }.
 # bot-about — profile “About” and the link preview, up to 120 characters.
 # bot-description — text in an empty chat before the Start button, up to 512 characters.
 bot-name = Huayun VPN
-bot-about = Your banks and sites go direct. The rest uses the VPN. Pay in ₽, ¥, crypto or Stars. A real person will answer.
+bot-about = Your banks and sites go direct, the rest uses the VPN. Unlimited devices on one plan. Pay in ₽, ¥, crypto or Stars.
 bot-description =
     Huayun VPN notices the country you connect from and adapts on its own.
 
     Your bank, cards and everyday local apps open directly, outside the tunnel. Everything else goes through the VPN, so local services keep working as usual.
+
+    One subscription covers an unlimited number of devices.
 
     Pay however you like: yuan, rubles, crypto or Telegram Stars.
 
@@ -104,6 +106,16 @@ key-traffic = Traffic: { $traffic }
 # Subscription link (a regular message: copying is blocked inside the widget)
 sub-link = Subscription link for your key. Add it to Hiddify, v2rayN, v2rayNG, Streisand or FoXray:
 sub-copy = 📋 Copy link
+
+# Subscription page in a browser and the link card (D49)
+sub-page-heading = Subscription
+sub-page-status = Active
+sub-page-traffic = Traffic
+sub-page-expires = Valid until
+sub-page-servers = Servers
+sub-page-servers-empty = Servers will appear once one is reachable
+sub-page-hint = Open this link in Happ, v2rayNG, v2rayN, Streisand, Hiddify or FoXray. This page shows the expiry, traffic and servers.
+sub-page-description = { $traffic }. { $expiresLabel }: { $expires }
 
 topup-description = VPN balance top-up
 topup-link = Invoice for { $amount }. Tap the button to pay. The balance is topped up automatically after payment.

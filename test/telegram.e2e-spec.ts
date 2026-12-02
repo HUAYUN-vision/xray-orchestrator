@@ -139,6 +139,13 @@ describe('Telegram (e2e)', () => {
       .expect(404);
   });
 
+  it('subscription logo is the bot profile jpeg', async () => {
+    const res = await request(app.getHttpServer()).get('/api/sub/logo.jpg').expect(200);
+    expect(res.headers['content-type']).toMatch(/image\/jpeg/);
+    expect(res.body[0]).toBe(0xff);
+    expect(res.body[1]).toBe(0xd8);
+  });
+
   it('webhook endpoint is disabled in polling mode', () => {
     return request(app.getHttpServer()).post('/api/telegram/webhook').send({}).expect(404);
   });

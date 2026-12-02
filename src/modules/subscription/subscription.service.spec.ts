@@ -195,6 +195,17 @@ describe('SubscriptionService', () => {
     const sub = await service.build(KEY_ID);
     expect(sub!.userInfo).toBe('upload=0; download=1024; expire=1798761600');
     expect(sub!.title).toBe('Трафик: 1 КБ, без лимита');
+    expect(sub!.page).toMatchObject({
+      locale: 'ru',
+      name: 'Huayun VPN',
+      heading: 'Подписка',
+      traffic: '1 КБ, без лимита',
+      servers: ['🇳🇱 Нидерланды', '🇩🇪 Германия'],
+    });
+    expect(sub!.page.expires).toContain('2027');
+    expect(sub!.page.expires.endsWith(' UTC')).toBe(true);
+    expect(JSON.stringify(sub!.page)).not.toContain('nl.example.com');
+    expect(JSON.stringify(sub!.page)).not.toContain('PK');
     expect(encodeProfileTitle(sub!.title)).toBe(
       `base64:${Buffer.from(sub!.title, 'utf8').toString('base64')}`,
     );
@@ -210,11 +221,14 @@ describe('SubscriptionService', () => {
       `upload=0; download=${Math.round(1.5 * GIB)}; total=${100 * GIB}; expire=1798761600`,
     );
     expect(limited!.title).toBe('Traffic: 1.5 GB of 100 GB');
+    expect(limited!.page.heading).toBe('Subscription');
+    expect(limited!.page.traffic).toBe('1.5 GB of 100 GB');
     expect((limited!.body as { remarks: string }[])[0].remarks).toBe('🇳🇱 Netherlands');
   });
 
   it('builds the public URL', () => {
     expect(service.buildUrl(KEY_ID)).toBe(`https://bot.example.com/api/sub/${KEY_ID}`);
+    expect(service.logoUrl()).toBe('https://bot.example.com/api/sub/logo.jpg');
   });
 });
 

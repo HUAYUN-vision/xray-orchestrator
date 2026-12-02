@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { serverCountryLabel } from '../../common/country-label';
-import { subscriptionUserInfo, trafficLine } from '../../common/traffic-text';
+import { subscriptionUserInfo, trafficLine, trafficRatio } from '../../common/traffic-text';
 import { AppConfigService } from '../../config/app-config.service';
 import { ServersRepository } from '../../database/repositories/servers.repository';
 import { SiteVisitsRepository } from '../../database/repositories/site-visits.repository';
@@ -16,6 +16,7 @@ import {
 import { buildSingboxClientConfig, type SingboxServer } from '../xray/singbox-client-config';
 import { buildXrayClientConfig } from '../xray/xray-client-config';
 import { XrayService } from '../xray/xray.service';
+import { formatSubscriptionExpiry, type SubscriptionPageContent } from './subscription-page';
 
 /**
  * `xray`: array of Xray configs, one per server (Happ, v2rayN, v2rayNG, Streisand, V2Box).
@@ -35,6 +36,8 @@ export interface Subscription {
   userInfo: string;
   /** Human-readable used/limit line, in the key owner's language (D32). */
   title: string;
+  /** Browser page copy. The config itself stays in `body` (D49). */
+  page: SubscriptionPageContent;
 }
 
 /**
@@ -64,6 +67,13 @@ export class SubscriptionService {
     const base = this.config.get('PUBLIC_URL');
     if (!base) throw new Error('PUBLIC_URL is not set: subscription links are unavailable');
     return new URL(`${this.config.get('GLOBAL_PREFIX')}/sub/${keyId}`, `${base}/`).toString();
+  }
+
+  /** Absolute URL of the profile logo. Link-preview bots fetch it as `og:image`. */
+  logoUrl(): string {
+    const base = this.config.get('PUBLIC_URL');
+    if (!base) throw new Error('PUBLIC_URL is not set: subscription links are unavailable');
+    return new URL(`${this.config.get('GLOBAL_PREFIX')}/sub/logo.jpg`, `${base}/`).toString();
   }
 
   /** `null` if the key does not exist, expired or was deleted. */
@@ -97,8 +107,39 @@ export class SubscriptionService {
       Math.floor(key.expiresAt.getTime() / 1000),
     );
     const title = trafficLine(this.i18n, locale, key.trafficUsed, key.trafficLimit);
+    const page = this.page(locale, key, servers);
 
-    return { body, userInfo, title };
+    return { body, userInfo, title, page };
+  }
+
+  /** Copy for the browser page. Server labels only: hosts and keys stay in `body`. */
+  private page(
+    locale: Locale,
+    key: { trafficUsed: number; trafficLimit: number | null; expiresAt: Date },
+    servers: SingboxServer[],
+  ): SubscriptionPageContent {
+    const traffic = trafficRatio(this.i18n, locale, key.trafficUsed, key.trafficLimit);
+    const expiresLabel = this.i18n.t(locale, 'sub-page-expires');
+    const expires = formatSubscriptionExpiry(key.expiresAt, locale);
+    return {
+      locale,
+      name: this.i18n.t(locale, 'bot-name'),
+      heading: this.i18n.t(locale, 'sub-page-heading'),
+      status: this.i18n.t(locale, 'sub-page-status'),
+      trafficLabel: this.i18n.t(locale, 'sub-page-traffic'),
+      traffic,
+      expiresLabel,
+      expires,
+      serversLabel: this.i18n.t(locale, 'sub-page-servers'),
+      servers: servers.map((server) => server.label),
+      serversEmpty: this.i18n.t(locale, 'sub-page-servers-empty'),
+      hint: this.i18n.t(locale, 'sub-page-hint'),
+      description: this.i18n.t(locale, 'sub-page-description', {
+        traffic,
+        expiresLabel,
+        expires,
+      }),
+    };
   }
 
   /**
