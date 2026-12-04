@@ -70,6 +70,11 @@ export const envSchema = z
 
     // Xray nodes (xray-server-instance)
     XRAY_NODE_TIMEOUT_MS: z.coerce.number().int().positive().default(8000),
+    /**
+     * Minutes between admin alerts while an enabled server stays silent.
+     * The same gap applies to the first message and to each repeat (1 minute … 7 days).
+     */
+    SERVER_UNREACHABLE_ALERT_MINUTES: z.coerce.number().int().min(1).max(10080).default(60),
     /** How long a visited host stays in the admin list. */
     SITE_VISIT_TTL_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
 

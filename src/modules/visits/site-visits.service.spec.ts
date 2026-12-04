@@ -19,6 +19,8 @@ function server(code: string): ServerWithKey {
     apiPort: 440,
     apiKey: 'k',
     enabled: true,
+    unreachableSince: null,
+    unreachableAlertedAt: null,
     createdAt: new Date(),
   };
 }

@@ -22,7 +22,17 @@ const empty = () => Promise.resolve([]);
       provide: TariffsRepository,
       useValue: { findActive: empty, findActiveById: none, findActiveTrial: none },
     },
-    { provide: ServersRepository, useValue: { findEnabled: empty, findAll: empty } },
+    {
+      provide: ServersRepository,
+      useValue: {
+        findEnabled: empty,
+        findAll: empty,
+        findUnreachableForAlert: empty,
+        markUnreachable: () => Promise.resolve(),
+        clearUnreachable: () => Promise.resolve(),
+        markUnreachableAlerted: () => Promise.resolve(),
+      },
+    },
     {
       provide: UserKeysRepository,
       useValue: {

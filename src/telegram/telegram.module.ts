@@ -25,6 +25,7 @@ import { BOT, BOT_HANDLERS } from './telegram.constants';
 import { TelegramWebhookController } from './telegram-webhook.controller';
 import { MenuService } from './menu/menu.service';
 import { PaymentMessagesService } from './payment-messages.service';
+import { ServerDownAlertService } from './server-down-alert.service';
 import { TelegramService } from './telegram.service';
 import { WidgetApiService } from './widget-api.service';
 
@@ -79,6 +80,7 @@ import { WidgetApiService } from './widget-api.service';
     TelegramService,
     WidgetApiService,
     PaymentMessagesService,
+    ServerDownAlertService,
   ],
   exports: [BOT, WidgetApiService],
 })

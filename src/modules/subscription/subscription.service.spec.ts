@@ -8,7 +8,7 @@ import type { SiteVisitsRepository } from '../../database/repositories/site-visi
 import type { UserKeysRepository } from '../../database/repositories/user-keys.repository';
 import type { UsersRepository } from '../../database/repositories/users.repository';
 import { I18nService } from '../../i18n/i18n.service';
-import type { XrayService } from '../xray/xray.service';
+import { XrayService } from '../xray/xray.service';
 import { VISITED_DIRECT_CACHE_MS } from '../xray/direct-domains';
 import { SINGBOX_DIRECT_SUFFIXES } from '../xray/singbox-client-config';
 import {
@@ -38,6 +38,7 @@ describe('SubscriptionService', () => {
   const findEnabled = jest.fn();
   const findByIds = jest.fn();
   const getRealityParams = jest.fn();
+  const forget = jest.fn();
   const listHostsByCountry = jest.fn();
   const env: Partial<Env> = { PUBLIC_URL: 'https://bot.example.com', GLOBAL_PREFIX: 'api' };
   let service: SubscriptionService;
@@ -58,7 +59,7 @@ describe('SubscriptionService', () => {
       { findEnabled } as unknown as ServersRepository,
       { findByIds } as unknown as UsersRepository,
       new I18nService(),
-      { getRealityParams } as unknown as XrayService,
+      { getRealityParams, forget } as unknown as XrayService,
       { get: (k: keyof Env) => env[k] } as AppConfigService,
       { listHostsByCountry } as unknown as SiteVisitsRepository,
     );
@@ -141,6 +142,74 @@ describe('SubscriptionService', () => {
     await service.build(KEY_ID);
     expect(listHostsByCountry).toHaveBeenCalledTimes(2);
     now.mockRestore();
+  });
+
+  function remarks(sub: { body: unknown } | null): string[] {
+    return (sub!.body as { remarks: string }[]).map((config) => config.remarks);
+  }
+
+  async function flushProbes(): Promise<void> {
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  it('does not wait for a marked server and probes it after the body is ready', async () => {
+    const de = { ...server('de'), unreachableSince: new Date('2026-12-04T12:00:00Z') };
+    findEnabled.mockResolvedValue([server('nl'), de]);
+    const sub = await service.build(KEY_ID);
+    expect(remarks(sub)).toEqual(['🇳🇱 Нидерланды']);
+    expect(getRealityParams).not.toHaveBeenCalledWith(expect.objectContaining({ code: 'de' }));
+    expect(forget).not.toHaveBeenCalled();
+
+    await flushProbes();
+    expect(forget).toHaveBeenCalledWith(expect.objectContaining({ host: 'de.example.com' }));
+    expect(getRealityParams).toHaveBeenCalledWith(expect.objectContaining({ code: 'de' }));
+    expect(remarks(sub)).toEqual(['🇳🇱 Нидерланды']);
+  });
+
+  it('starts one background probe per host while the previous one is in flight', async () => {
+    findEnabled.mockResolvedValue([
+      { ...server('de'), unreachableSince: new Date('2026-12-04T12:00:00Z') },
+    ]);
+    await Promise.all([service.build(KEY_ID), service.build(KEY_ID)]);
+    await flushProbes();
+    expect(forget).toHaveBeenCalledTimes(1);
+  });
+
+  it('includes the server on the next build after the probe clears the mark', async () => {
+    let deSince: Date | null = new Date('2026-12-04T12:00:00Z');
+    findEnabled.mockImplementation(() =>
+      Promise.resolve([server('nl'), { ...server('de'), unreachableSince: deSince }]),
+    );
+    const run = jest.fn((_node: { code: string }) =>
+      Promise.resolve(['PUB\n', 'www.cloudflare.com\n', '443\n', 'abcd\n']),
+    );
+    const clearUnreachable = jest.fn((host: string) => {
+      if (host.startsWith('de.')) deSince = null;
+      return Promise.resolve();
+    });
+    const probed = new SubscriptionService(
+      { findActive } as unknown as UserKeysRepository,
+      { findEnabled } as unknown as ServersRepository,
+      { findByIds } as unknown as UsersRepository,
+      new I18nService(),
+      new XrayService(
+        { run } as never,
+        {
+          markUnreachable: jest.fn().mockResolvedValue(undefined),
+          clearUnreachable,
+        } as never,
+      ),
+      { get: (k: keyof Env) => env[k] } as AppConfigService,
+      { listHostsByCountry } as unknown as SiteVisitsRepository,
+    );
+
+    expect(remarks(await probed.build(KEY_ID))).toEqual(['🇳🇱 Нидерланды']);
+    expect(run.mock.calls.map((call) => call[0].code)).toEqual(['nl']);
+    await flushProbes();
+    expect(clearUnreachable).toHaveBeenCalledWith('de.example.com');
+    expect(remarks(await probed.build(KEY_ID))).toEqual(['🇳🇱 Нидерланды', '🇩🇪 Германия']);
+    expect(run.mock.calls.map((call) => call[0].code)).toEqual(['nl', 'de']);
   });
 
   it('skips unreachable servers instead of failing', async () => {

@@ -491,6 +491,65 @@ describe('Database (db)', () => {
       expect(await servers.findById(created.id)).toBeNull();
       expect(await servers.setEnabled(created.id, true)).toBe(false);
     });
+
+    it('keeps the first unreachable_since and alerts only while the server stays silent', async () => {
+      const servers = new ServersRepository(dataSource.getRepository(Server));
+      const created = await servers.create({
+        code: 'un',
+        host: '10.9.9.9',
+        apiPort: 440,
+        apiKey: 'secret',
+      });
+      const since = new Date('2026-12-04T12:00:00.000Z');
+      const alerted = new Date('2026-12-04T13:00:00.000Z');
+      const ids = async (olderThan: Date) =>
+        (await servers.findUnreachableForAlert(olderThan)).map((row) => row.id);
+
+      await servers.markUnreachable(created.host);
+      const first = (await servers.findById(created.id))!.unreachableSince!;
+      expect(first).toBeInstanceOf(Date);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      await servers.markUnreachable(created.host);
+      expect((await servers.findById(created.id))!.unreachableSince!.toISOString()).toBe(
+        first.toISOString(),
+      );
+
+      await dataSource.getRepository(Server).update(created.id, {
+        unreachableSince: since,
+        unreachableAlertedAt: null,
+      });
+      expect(await ids(new Date(since.getTime() - 1))).not.toContain(created.id);
+      expect(await ids(since)).toContain(created.id);
+
+      await dataSource.getRepository(Server).update(created.id, { unreachableAlertedAt: alerted });
+      expect(await ids(new Date(alerted.getTime() - 1))).not.toContain(created.id);
+      expect(await ids(alerted)).toContain(created.id);
+
+      await dataSource.getRepository(Server).update(created.id, { enabled: false });
+      expect(await ids(alerted)).not.toContain(created.id);
+
+      await servers.clearUnreachable(created.host);
+      const cleared = await servers.findById(created.id);
+      expect(cleared!.unreachableSince).toBeNull();
+      expect(cleared!.unreachableAlertedAt).toBeNull();
+      expect(await ids(alerted)).not.toContain(created.id);
+
+      await dataSource.getRepository(Server).update(created.id, {
+        enabled: true,
+        unreachableSince: since,
+        unreachableAlertedAt: alerted,
+      });
+      expect(await servers.setEnabled(created.id, false)).toBe(true);
+      const disabled = await servers.findById(created.id);
+      expect(disabled!.enabled).toBe(false);
+      expect(disabled!.unreachableSince).toBeNull();
+      expect(disabled!.unreachableAlertedAt).toBeNull();
+
+      await servers.markUnreachable(created.host);
+      expect((await servers.findById(created.id))!.unreachableSince).toBeNull();
+
+      await servers.delete(created.id);
+    });
   });
 
   describe('UsersRepository.findByIds', () => {

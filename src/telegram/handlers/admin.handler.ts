@@ -5,6 +5,7 @@ import type { User } from '../../database/entities';
 import { UsersRepository } from '../../database/repositories/users.repository';
 import { DEFAULT_LOCALE, type Locale } from '../../i18n/i18n.constants';
 import { I18nService } from '../../i18n/i18n.service';
+import { formatSubscriptionExpiry } from '../../modules/subscription/subscription-page';
 import {
   type ServerChange,
   ServersAdminError,
@@ -225,7 +226,13 @@ export class AdminHandler implements BotHandler {
         clients === null
           ? ctx.t('admin-node-down')
           : ctx.t('admin-node-clients', { count: clients });
-      return `${s.enabled ? '🟢' : '⚪️'} <b>${esc(s.code)}</b> — ${esc(s.host)}:${s.apiPort}\n    ${node}`;
+      const skipped =
+        s.enabled && s.unreachableSince
+          ? `\n    ${ctx.t('admin-node-not-disabled', {
+              since: formatSubscriptionExpiry(s.unreachableSince, ctx.locale),
+            })}`
+          : '';
+      return `${s.enabled ? '🟢' : '⚪️'} <b>${esc(s.code)}</b> — ${esc(s.host)}:${s.apiPort}\n    ${node}${skipped}`;
     });
     keyboard.text(ctx.t('admin-btn-refresh'), 'srv:list');
 

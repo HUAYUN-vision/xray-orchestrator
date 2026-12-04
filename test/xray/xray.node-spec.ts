@@ -3,6 +3,7 @@ import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainer
 import type { AppConfigService } from '../../src/config/app-config.service';
 import { buildXrayClientConfig } from '../../src/modules/xray/xray-client-config';
 import { type XrayNode, XrayNodeClient } from '../../src/modules/xray/xray-node.client';
+import type { ServersRepository } from '../../src/database/repositories/servers.repository';
 import { XrayService } from '../../src/modules/xray/xray.service';
 
 /**
@@ -40,7 +41,11 @@ describe('XrayService against xray-server-instance (node)', () => {
       apiKey: API_KEY,
     };
     client = new XrayNodeClient({ get: () => 10_000 } as unknown as AppConfigService);
-    xray = new XrayService(client);
+    const reachability = {
+      markUnreachable: () => Promise.resolve(),
+      clearUnreachable: () => Promise.resolve(),
+    } as unknown as ServersRepository;
+    xray = new XrayService(client, reachability);
   });
 
   afterAll(async () => {

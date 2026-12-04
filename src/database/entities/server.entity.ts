@@ -29,6 +29,18 @@ export class Server {
   @Column({ type: 'boolean', default: true })
   enabled: boolean;
 
+  /**
+   * First `timeout` or `unreachable` from `POST /commands` (D51).
+   * `null` — the subscription waits for this server. Later timeouts do not move it.
+   * Not the same as `enabled = false`, which is an admin action.
+   */
+  @Column({ name: 'unreachable_since', type: 'timestamptz', nullable: true })
+  unreachableSince: Date | null;
+
+  /** Last admin alert for the current outage. `null` — none sent yet. */
+  @Column({ name: 'unreachable_alerted_at', type: 'timestamptz', nullable: true })
+  unreachableAlertedAt: Date | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 }

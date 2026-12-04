@@ -32,6 +32,8 @@ describe('I18nService', () => {
       used: '1 GB',
       limit: '100 GB',
       traffic: '1 GB of 100 GB',
+      since: '4 December 2026, 12:00 UTC',
+      minutes: 60,
     };
     for (const locale of SUPPORTED_LOCALES) {
       for (const key of i18n.keys(locale)) {

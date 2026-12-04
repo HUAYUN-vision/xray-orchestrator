@@ -51,13 +51,22 @@ export class ServersAdminService {
     private readonly xray: XrayService,
   ) {}
 
-  /** All servers with the number of clients on each node (checked in parallel). */
+  /**
+   * All servers with the number of clients on each node (checked in parallel).
+   * The row is read again after the check, so `/servers` shows the stored
+   * `unreachable_since` and not a time invented for this screen (D51).
+   */
   async list(): Promise<ServerStatus[]> {
     const servers = await this.servers.findAll();
     const counts = await Promise.allSettled(servers.map((s) => this.xray.listClients(s)));
+    const fresh = await this.servers.findAll();
+    const byId = new Map(fresh.map((server) => [server.id, server]));
     return servers.map((server, i) => {
       const r = counts[i];
-      return { server, clients: r.status === 'fulfilled' ? r.value.length : null };
+      return {
+        server: byId.get(server.id) ?? server,
+        clients: r.status === 'fulfilled' ? r.value.length : null,
+      };
     });
   }
 

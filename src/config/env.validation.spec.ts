@@ -29,6 +29,23 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ ...base, ADMIN_USER_IDS: '42' })).toThrow(/ADMIN_USER_IDS/);
   });
 
+  it('defaults the unreachable-server alert to 60 minutes and rejects 0 and junk', () => {
+    expect(validateEnv(base).SERVER_UNREACHABLE_ALERT_MINUTES).toBe(60);
+    expect(
+      validateEnv({ ...base, SERVER_UNREACHABLE_ALERT_MINUTES: '15' })
+        .SERVER_UNREACHABLE_ALERT_MINUTES,
+    ).toBe(15);
+    expect(() => validateEnv({ ...base, SERVER_UNREACHABLE_ALERT_MINUTES: '0' })).toThrow(
+      /SERVER_UNREACHABLE_ALERT_MINUTES/,
+    );
+    expect(() => validateEnv({ ...base, SERVER_UNREACHABLE_ALERT_MINUTES: 'no' })).toThrow(
+      /SERVER_UNREACHABLE_ALERT_MINUTES/,
+    );
+    expect(() => validateEnv({ ...base, SERVER_UNREACHABLE_ALERT_MINUTES: '10081' })).toThrow(
+      /SERVER_UNREACHABLE_ALERT_MINUTES/,
+    );
+  });
+
   it('throws on invalid values', () => {
     expect(() => validateEnv({ ...base, PORT: 'abc' })).toThrow(/PORT/);
   });

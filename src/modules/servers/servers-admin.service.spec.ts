@@ -55,6 +55,18 @@ describe('ServersAdminService', () => {
     ]);
   });
 
+  it('list uses the row read after the node check', async () => {
+    const since = new Date('2026-12-04T12:00:00Z');
+    const down = { ...server(false), id: 'x', code: 'de' };
+    servers.findAll
+      .mockResolvedValueOnce([server(), down])
+      .mockResolvedValueOnce([server(), { ...down, unreachableSince: since }]);
+    xray.listClients.mockRejectedValue(new XrayNodeError('de', 'timeout', 'x'));
+    const list = await service.list();
+    expect(list[1].server.unreachableSince).toEqual(since);
+    expect(list[1].clients).toBeNull();
+  });
+
   it('add: checks the node, saves, then puts all live keys there', async () => {
     const change = await service.add(input);
     expect(order).toEqual(['probe', 'create', 'sync']);

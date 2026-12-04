@@ -51,6 +51,8 @@ export interface Subscription {
 export class SubscriptionService {
   private readonly logger = new Logger(SubscriptionService.name);
   private visitedDirect: { at: number; hosts: VisitedDirectHost[] } | null = null;
+  /** Hosts with a background reachability probe already running in this process. */
+  private readonly probing = new Set<string>();
 
   constructor(
     private readonly keys: UserKeysRepository,
@@ -161,15 +163,25 @@ export class SubscriptionService {
     }
   }
 
-  /** Enabled servers with Reality params; unreachable ones are skipped. */
+  /**
+   * Enabled servers with Reality params.
+   * A server already marked unreachable is left out of this body. One background
+   * probe per host checks it without delaying the response (D51).
+   */
   private async reachableServers(
     servers: Awaited<ReturnType<ServersRepository['findEnabled']>>,
     locale: Locale,
   ): Promise<SingboxServer[]> {
-    const results = await Promise.allSettled(servers.map((s) => this.xray.getRealityParams(s)));
+    const waiting = servers.filter((server) => server.unreachableSince == null);
+    for (const server of servers) {
+      if (server.unreachableSince != null) this.scheduleProbe(server);
+    }
+    const results = await Promise.allSettled(
+      waiting.map((server) => this.xray.getRealityParams(server)),
+    );
     const out: SingboxServer[] = [];
     results.forEach((r, i) => {
-      const server = servers[i];
+      const server = waiting[i];
       if (r.status === 'fulfilled') {
         out.push({ label: serverLabel(server.code, locale), host: server.host, params: r.value });
       } else {
@@ -177,6 +189,34 @@ export class SubscriptionService {
       }
     });
     return out;
+  }
+
+  /** One in-flight probe per host. The result is not mixed into the current body. */
+  private scheduleProbe(
+    server: Awaited<ReturnType<ServersRepository['findEnabled']>>[number],
+  ): void {
+    if (this.probing.has(server.host)) return;
+    this.probing.add(server.host);
+    setImmediate(() => {
+      void this.probe(server).finally(() => {
+        this.probing.delete(server.host);
+      });
+    });
+  }
+
+  /**
+   * A cache hit is not proof the node is up, so the cached Reality params are dropped
+   * and `POST /commands` runs. Success fills the cache again for the next subscription.
+   */
+  private async probe(
+    server: Awaited<ReturnType<ServersRepository['findEnabled']>>[number],
+  ): Promise<void> {
+    try {
+      this.xray.forget(server);
+      await this.xray.getRealityParams(server);
+    } catch (error) {
+      this.logger.warn(`Background probe of ${server.code} failed: ${String(error)}`);
+    }
   }
 }
 

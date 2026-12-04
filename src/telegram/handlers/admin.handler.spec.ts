@@ -75,6 +75,7 @@ describe('AdminHandler', () => {
     ];
     expect(text).toContain('🟢 <b>sg</b> — 10.0.0.1:440');
     expect(text).toContain('keys on the node: 5');
+    expect(text).not.toContain('not disabled by an admin');
     expect(opts.reply_markup.inline_keyboard[0].map((b) => b.callback_data)).toEqual([
       `srv:off:${SRV}`,
       `srv:sync:${SRV}`,
@@ -84,6 +85,40 @@ describe('AdminHandler', () => {
     for (const row of opts.reply_markup.inline_keyboard) {
       for (const b of row) expect(Buffer.byteLength(b.callback_data)).toBeLessThanOrEqual(64);
     }
+  });
+
+  it('says an enabled silent server was not turned off by an admin', async () => {
+    servers.list.mockResolvedValue([
+      {
+        server: { ...srv, unreachableSince: new Date('2026-12-04T12:00:00Z') },
+        clients: null,
+      },
+    ]);
+    const c = ctx();
+    await handler.list(c);
+    const text = c.reply.mock.calls[0][0] as string;
+    expect(text).toContain('🟢');
+    expect(text).toContain('node unreachable');
+    expect(text).toContain('not disabled by an admin');
+    expect(text).toContain('UTC');
+  });
+
+  it('keeps a server the admin disabled free of that phrase', async () => {
+    servers.list.mockResolvedValue([
+      {
+        server: {
+          ...srv,
+          enabled: false,
+          unreachableSince: new Date('2026-12-04T12:00:00Z'),
+        },
+        clients: null,
+      },
+    ]);
+    const c = ctx();
+    await handler.list(c);
+    const text = c.reply.mock.calls[0][0] as string;
+    expect(text).toContain('⚪️');
+    expect(text).not.toContain('not disabled by an admin');
   });
 
   describe('/server_add', () => {
