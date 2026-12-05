@@ -27,7 +27,6 @@ async function bootstrap(): Promise<void> {
     );
     SwaggerModule.setup('docs', app, document);
   }
-
   await app.listen(config.get('PORT'));
 }
 
