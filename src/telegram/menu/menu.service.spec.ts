@@ -156,6 +156,21 @@ describe('MenuService', () => {
     expect(screen.text).toContain('Трафик: 1,5 ГБ из 100 ГБ');
   });
 
+  it('expired notice: the key button and back to the subscription list', () => {
+    const v = menu.expiredNotice('ru', {
+      id: K,
+      userId: 'u1',
+      expiresAt: new Date(exp * 1000),
+      trafficUsed: 0,
+      trafficLimit: null,
+    });
+    expect(v.text).toBe(i18n.t('ru', 'key-expired-notice'));
+    expect(buttons(v)[0].text).toContain(`⚪️ ${K.slice(0, 8)}`);
+    expect(buttons(v)[0].text).toContain(i18n.t('ru', 'w-expired'));
+    expect(buttons(v)[1].text).toBe(`⬅️ ${i18n.t('ru', 'w-back')}`);
+    expect(data(v)).toEqual([`k:${K}`, 'subs']);
+  });
+
   it('expired key: renew and delete, no link', async () => {
     const v = await view({ s: 'k', n: 1, i: K, e: exp, a: 0 });
     expect(v.text).toContain(i18n.t('ru', 'w-expired'));

@@ -103,6 +103,9 @@ traffic-of = { $used } of { $limit }
 traffic-unlimited = { $used }, no limit
 key-traffic = Traffic: { $traffic }
 
+# Message when the hourly job expires a key (D56)
+key-expired-notice = This key has expired
+
 # Subscription link (a regular message)
 sub-link = Subscription link for your key. Add it to Hiddify, v2rayN, v2rayNG, Streisand or FoXray:
 sub-copy = 📋 Copy link

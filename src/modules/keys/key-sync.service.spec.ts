@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { ServerWithKey } from '../../database/repositories/servers.repository';
 import { XrayNodeError } from '../xray/xray-node.client';
-import { KeySyncService } from './key-sync.service';
+import { type ExpiredKey, KeySyncService } from './key-sync.service';
 
 const server = (code: string, enabled = true) =>
   ({ id: code, code, host: `${code}.example.com`, enabled }) as ServerWithKey;
@@ -80,8 +80,63 @@ describe('KeySyncService', () => {
     });
 
     it('does nothing when no key expired', async () => {
+      const heard: ExpiredKey[][] = [];
+      service.onExpired((expired) => {
+        heard.push(expired);
+      });
       await expect(service.expireKeys()).resolves.toBe(0);
       expect(servers.findAll).not.toHaveBeenCalled();
+      expect(heard).toEqual([]);
+    });
+
+    it('notifies only keys that stayed expired', async () => {
+      const heard: ExpiredKey[][] = [];
+      service.onExpired((expired) => {
+        heard.push(expired);
+      });
+      const past = new Date(0);
+      const expired = {
+        id: A,
+        userId: 'user-a',
+        expiresAt: past,
+        trafficUsed: 10,
+        trafficLimit: 10,
+      };
+      const renewed = {
+        id: B,
+        userId: 'user-b',
+        expiresAt: past,
+        trafficUsed: 0,
+        trafficLimit: null,
+      };
+      keys.findExpired.mockResolvedValueOnce([expired, renewed]);
+      keys.markExpired.mockResolvedValueOnce([A]);
+      keys.findDeadIds.mockResolvedValueOnce([A]);
+
+      await expect(service.expireKeys()).resolves.toBe(1);
+      expect(heard).toEqual([
+        [
+          {
+            id: A,
+            userId: 'user-a',
+            expiresAt: past,
+            trafficUsed: 10,
+            trafficLimit: 10,
+          },
+        ],
+      ]);
+    });
+
+    it('still removes keys when the expiry notice throws', async () => {
+      service.onExpired(() => {
+        throw new Error('telegram down');
+      });
+      keys.findExpired.mockResolvedValueOnce([
+        { id: A, userId: 'user-a', expiresAt: new Date(0), trafficUsed: 0, trafficLimit: null },
+      ]);
+
+      await expect(service.expireKeys()).resolves.toBe(1);
+      expect(xray.removeClients).toHaveBeenCalled();
     });
   });
 

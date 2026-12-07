@@ -13,6 +13,7 @@ import {
 } from '../../modules/payments/usdt-network';
 import { I18nService } from '../../i18n/i18n.service';
 import { ScreensService } from './screens.service';
+import type { ExpiredKey } from '../../modules/keys/key-sync.service';
 import type {
   Balances,
   HomeState,
@@ -140,6 +141,27 @@ export class MenuService {
       [{ text: `⬅️ ${t('w-back')}`, callback_data: 'h' }],
     );
     return { text: lines.join('\n'), reply_markup: { inline_keyboard: rows } };
+  }
+
+  /** Message sent when the hourly job marks this key expired (D56). */
+  expiredNotice(locale: Locale, key: ExpiredKey): MenuView {
+    const t: T = (id, args) => this.i18n.t(locale, id, args);
+    const row: HomeState['k'][number] = [
+      key.id,
+      Math.floor(key.expiresAt.getTime() / 1000),
+      0,
+      key.trafficUsed,
+      key.trafficLimit,
+    ];
+    return {
+      text: t('key-expired-notice'),
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: keyButton(t, locale, this.i18n, row), callback_data: `k:${key.id}` }],
+          [{ text: `⬅️ ${t('w-back')}`, callback_data: SUBSCRIPTIONS_SCREEN }],
+        ],
+      },
+    };
   }
 
   /**

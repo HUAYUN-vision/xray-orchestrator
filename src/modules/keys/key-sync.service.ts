@@ -16,11 +16,22 @@ export interface SyncReport {
   error?: string;
 }
 
+/** A key this run just marked expired and that is still dead (D56). */
+export interface ExpiredKey {
+  id: string;
+  userId: string;
+  expiresAt: Date;
+  trafficUsed: number;
+  trafficLimit: number | null;
+}
+
+type ExpiredListener = (keys: ExpiredKey[]) => Promise<void> | void;
+
 /**
  * Keeps nodes in line with the database.
- * - expire: every minute, active keys past `expires_at` or over their traffic limit become
+ * - expire: every hour, active keys past `expires_at` or over their traffic limit become
  *   `expired` and are removed from nodes. A key renewed after it was listed is checked
- *   again and left on the nodes;
+ *   again and left on the nodes. Listeners hear only the keys that stayed dead (D56);
  * - sync: every 10 minutes and on start, each enabled node gets missing live keys
  *   (new or returning server, failed purchase step) and loses dead ones (failed removal);
  *   each disabled node loses all our keys (D19).
@@ -31,6 +42,7 @@ export class KeySyncService implements OnApplicationBootstrap {
   private readonly logger = new Logger(KeySyncService.name);
   private expiring = false;
   private syncing = false;
+  private readonly expiredListeners: ExpiredListener[] = [];
 
   constructor(
     private readonly keys: UserKeysRepository,
@@ -45,7 +57,12 @@ export class KeySyncService implements OnApplicationBootstrap {
     );
   }
 
-  @Cron(CronExpression.EVERY_MINUTE, { name: 'keys-expire' })
+  /** Called once per batch of keys that this run actually expired (D56). */
+  onExpired(listener: ExpiredListener): void {
+    this.expiredListeners.push(listener);
+  }
+
+  @Cron(CronExpression.EVERY_HOUR, { name: 'keys-expire' })
   async expireKeys(): Promise<number> {
     if (this.expiring) return 0;
     this.expiring = true;
@@ -61,6 +78,7 @@ export class KeySyncService implements OnApplicationBootstrap {
         // Best effort: a node that is down now is cleaned up by the next sync.
         const servers = await this.servers.findAll();
         await Promise.allSettled(servers.map((s) => this.removeFrom(s, ids)));
+        await this.notifyExpired(batch, new Set(marked), new Set(ids));
         if (batch.length < EXPIRE_BATCH) break;
       }
       if (total > 0) this.logger.log(`Expired ${total} key(s)`);
@@ -88,6 +106,31 @@ export class KeySyncService implements OnApplicationBootstrap {
       return reports;
     } finally {
       this.syncing = false;
+    }
+  }
+
+  /** One listener failure does not skip the others or the rest of the hour's batches. */
+  private async notifyExpired(
+    batch: Awaited<ReturnType<UserKeysRepository['findExpired']>>,
+    marked: Set<string>,
+    dead: Set<string>,
+  ): Promise<void> {
+    const expired = batch
+      .filter((key) => marked.has(key.id) && dead.has(key.id))
+      .map((key) => ({
+        id: key.id,
+        userId: key.userId,
+        expiresAt: key.expiresAt,
+        trafficUsed: key.trafficUsed,
+        trafficLimit: key.trafficLimit,
+      }));
+    if (expired.length === 0) return;
+    for (const listener of this.expiredListeners) {
+      try {
+        await listener(expired);
+      } catch (err) {
+        this.logger.warn(`Expiry notice failed: ${String(err)}`);
+      }
     }
   }
 

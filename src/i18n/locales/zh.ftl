@@ -103,6 +103,9 @@ traffic-of = { $used } / { $limit }
 traffic-unlimited = { $used }，不限量
 key-traffic = 流量：{ $traffic }
 
+# 每小时检查使密钥失效时的消息（D56）
+key-expired-notice = 密钥已到期
+
 # 订阅链接（普通消息）
 sub-link = 这是你的密钥订阅链接。请添加到 Hiddify、v2rayN、v2rayNG、Streisand 或 FoXray：
 sub-copy = 📋 复制链接

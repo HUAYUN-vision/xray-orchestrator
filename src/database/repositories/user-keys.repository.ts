@@ -73,7 +73,7 @@ export class UserKeysRepository {
   /**
    * A key that still works: active, time left, traffic under the limit.
    * Same rule as `keyIsLive`. A used-up traffic limit stops the subscription
-   * before the minute cron marks the row expired.
+   * before the hourly cron marks the row expired.
    */
   findActive(id: string): Promise<UserKey | null> {
     return this.repo

@@ -103,6 +103,9 @@ traffic-of = { $used } из { $limit }
 traffic-unlimited = { $used }, без лимита
 key-traffic = Трафик: { $traffic }
 
+# Сообщение, когда часовая проверка гасит ключ (D56)
+key-expired-notice = Ключ просрочился
+
 # Ссылка-подписка (обычное сообщение)
 sub-link = Ссылка-подписка для вашего ключа. Добавьте её в Hiddify, v2rayN, v2rayNG, Streisand или FoXray:
 sub-copy = 📋 Скопировать ссылку
