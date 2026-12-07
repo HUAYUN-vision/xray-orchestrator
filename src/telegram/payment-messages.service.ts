@@ -8,8 +8,8 @@ import { DEFAULT_LOCALE, type Locale } from '../i18n/i18n.constants';
 import { I18nService } from '../i18n/i18n.service';
 import { type PaidDeposit, TopUpError, TopUpService } from '../modules/payments/top-up.service';
 import { USDT_NETWORK_LABEL, type UsdtNetwork } from '../modules/payments/usdt-network';
-import { WidgetScreensService } from '../widget/widget-screens.service';
-import type { WidgetState } from '../widget/widget-state';
+import type { ScreenState } from './menu/screen-state';
+import { ScreensService } from './menu/screens.service';
 import type { AppBot } from './bot-context';
 import { esc, money } from './menu/format';
 import { MenuService } from './menu/menu.service';
@@ -34,7 +34,7 @@ export class PaymentMessagesService implements OnModuleInit {
   constructor(
     @Inject(BOT) private readonly bot: AppBot,
     private readonly topUps: TopUpService,
-    private readonly screens: WidgetScreensService,
+    private readonly screens: ScreensService,
     private readonly menu: MenuService,
     private readonly users: UsersRepository,
     private readonly i18n: I18nService,
@@ -50,7 +50,7 @@ export class PaymentMessagesService implements OnModuleInit {
     currency: Currency,
     amount: string,
     network?: UsdtNetwork,
-  ): Promise<WidgetState> {
+  ): Promise<ScreenState> {
     const { userId, chatId, locale } = target;
     const again = (m: 'inv' | 'payerr' | 'err') =>
       this.screens.topUpAmounts(userId, currency, network, m);

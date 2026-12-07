@@ -1,18 +1,18 @@
 import { Injectable, Logger } from '@nestjs/common';
 import BigNumber from 'bignumber.js';
-import { InsufficientFundsError, StaleBalanceError } from '../database/balance-ops';
-import type { BalanceAccount } from '../database/entities';
-import { Currency } from '../database/enums';
-import { keyIsLive } from '../database/key-live';
-import { BalanceRepository } from '../database/repositories/balance.repository';
-import { TariffsRepository } from '../database/repositories/tariffs.repository';
-import { UserKeysRepository } from '../database/repositories/user-keys.repository';
-import { UsersRepository } from '../database/repositories/users.repository';
-import { KeyPurchaseError, KeyPurchaseService } from '../modules/keys/key-purchase.service';
-import { RatesUnavailableError } from '../modules/rates/exchange-rates.service';
-import { SubscriptionService } from '../modules/subscription/subscription.service';
-import { TopUpService } from '../modules/payments/top-up.service';
-import type { UsdtNetwork } from '../modules/payments/usdt-network';
+import { InsufficientFundsError, StaleBalanceError } from '../../database/balance-ops';
+import type { BalanceAccount } from '../../database/entities';
+import { Currency } from '../../database/enums';
+import { keyIsLive } from '../../database/key-live';
+import { BalanceRepository } from '../../database/repositories/balance.repository';
+import { TariffsRepository } from '../../database/repositories/tariffs.repository';
+import { UserKeysRepository } from '../../database/repositories/user-keys.repository';
+import { UsersRepository } from '../../database/repositories/users.repository';
+import { KeyPurchaseError, KeyPurchaseService } from '../../modules/keys/key-purchase.service';
+import { RatesUnavailableError } from '../../modules/rates/exchange-rates.service';
+import { SubscriptionService } from '../../modules/subscription/subscription.service';
+import { TopUpService } from '../../modules/payments/top-up.service';
+import type { UsdtNetwork } from '../../modules/payments/usdt-network';
 import type {
   Balances,
   HomeState,
@@ -20,13 +20,13 @@ import type {
   PayState,
   TariffsState,
   TopUpState,
-  WidgetCommand,
-  WidgetMessage,
-  WidgetState,
-} from './widget-state';
+  ScreenCommand,
+  ScreenMessage,
+  ScreenState,
+} from './screen-state';
 
 /**
- * Lists are capped: chat_data is 1 KB and the bubble is at most 600 px high, without scrolling.
+ * Lists are capped so the menu stays short.
  * Buyers see this many tariffs, shortest first. The admin hint `admin-tariff-add-usage` names this number.
  */
 const MAX_KEYS = 6;
@@ -34,10 +34,10 @@ export const MAX_TARIFFS = 6;
 /** How long a renew screen remembers which key it extends. A restart forgets it (D42). */
 const RENEW_MS = 10 * 60_000;
 
-/** Builds widget screens and runs widget commands for a user. */
+/** Builds menu screens and runs menu commands for a user. */
 @Injectable()
-export class WidgetScreensService {
-  private readonly logger = new Logger(WidgetScreensService.name);
+export class ScreensService {
+  private readonly logger = new Logger(ScreensService.name);
   /** Key being renewed, by user id. The pay button cannot fit a second UUID (D42). */
   private readonly renewals = new Map<string, { keyId: string; until: number }>();
 
@@ -52,7 +52,7 @@ export class WidgetScreensService {
   ) {}
 
   /** Runs a command and returns the next screen; failures become a message on a screen. */
-  async execute(userId: string, cmd: WidgetCommand): Promise<WidgetState> {
+  async execute(userId: string, cmd: ScreenCommand): Promise<ScreenState> {
     try {
       switch (cmd.c) {
         case 'home':
@@ -79,7 +79,7 @@ export class WidgetScreensService {
           return await this.deleteAsk(userId, cmd.keyId);
         case 'delete':
           return await this.deleteKey(userId, cmd.keyId);
-        // 'invoice' is handled by WidgetHandler (it also sends the payment link).
+        // 'invoice' is handled by MenuHandler (it also sends the payment link).
         case 'topup':
         case 'invoice':
           return await this.topUp(userId);
@@ -93,12 +93,12 @@ export class WidgetScreensService {
           return await this.topUpAmounts(userId, Currency.USDT, cmd.network);
       }
     } catch (err) {
-      this.logger.error(`Widget command ${cmd.c} failed for user ${userId}: ${String(err)}`);
+      this.logger.error(`Menu command ${cmd.c} failed for user ${userId}: ${String(err)}`);
       return this.home(userId, 'err');
     }
   }
 
-  async home(userId: string, m?: WidgetMessage): Promise<HomeState> {
+  async home(userId: string, m?: ScreenMessage): Promise<HomeState> {
     this.renewals.delete(userId);
     const [account, keys, user, trial] = await Promise.all([
       this.balances.findByUserId(userId),
@@ -126,7 +126,7 @@ export class WidgetScreensService {
   }
 
   /** Payment methods; with top-up off, home with "payerr". */
-  async topUp(userId: string, m?: WidgetMessage): Promise<TopUpState | HomeState> {
+  async topUp(userId: string, m?: ScreenMessage): Promise<TopUpState | HomeState> {
     const state = await this.topUpBase(userId, m);
     return state ?? this.home(userId, 'payerr');
   }
@@ -136,7 +136,7 @@ export class WidgetScreensService {
     userId: string,
     currency: Currency,
     network?: UsdtNetwork,
-    m?: WidgetMessage,
+    m?: ScreenMessage,
   ): Promise<TopUpState | HomeState> {
     const state = await this.topUpBase(userId, m);
     if (!state) return this.home(userId, 'payerr');
@@ -147,14 +147,14 @@ export class WidgetScreensService {
   }
 
   /** USDT chains; without USDT presets, the method list. */
-  async topUpChains(userId: string, m?: WidgetMessage): Promise<TopUpState | HomeState> {
+  async topUpChains(userId: string, m?: ScreenMessage): Promise<TopUpState | HomeState> {
     const state = await this.topUpBase(userId, m);
     if (!state) return this.home(userId, 'payerr');
     if (!state.p.some(([c]) => c === Currency.USDT)) return state;
     return { ...state, v: 'c' };
   }
 
-  private async topUpBase(userId: string, m?: WidgetMessage): Promise<TopUpState | null> {
+  private async topUpBase(userId: string, m?: ScreenMessage): Promise<TopUpState | null> {
     const presets = this.topUps.presets();
     if (presets.length === 0) return null;
     const account = await this.balances.findByUserId(userId);
@@ -165,7 +165,7 @@ export class WidgetScreensService {
     return this.topUps.presets().length > 0 ? 1 : undefined;
   }
 
-  private async tariffList(m?: WidgetMessage): Promise<TariffsState> {
+  private async tariffList(m?: ScreenMessage): Promise<TariffsState> {
     const list = await this.tariffs.findActive();
     return {
       s: 'b',
@@ -180,7 +180,7 @@ export class WidgetScreensService {
   private async pay(
     userId: string,
     tariffId: string,
-    m?: WidgetMessage,
+    m?: ScreenMessage,
   ): Promise<PayState | TariffsState> {
     const [tariff, account] = await Promise.all([
       this.tariffs.findActiveById(tariffId),
@@ -202,7 +202,7 @@ export class WidgetScreensService {
   }
 
   /** Key screen; a missing or foreign key goes home with "gone". */
-  async key(userId: string, keyId: string, m?: WidgetMessage): Promise<KeyState | HomeState> {
+  async key(userId: string, keyId: string, m?: ScreenMessage): Promise<KeyState | HomeState> {
     this.renewals.delete(userId);
     const key = await this.keys.findOwned(keyId, userId);
     if (!key) return this.home(userId, 'gone');
@@ -238,8 +238,8 @@ export class WidgetScreensService {
 
   private async buy(
     userId: string,
-    cmd: Extract<WidgetCommand, { c: 'buy' }>,
-  ): Promise<WidgetState> {
+    cmd: Extract<ScreenCommand, { c: 'buy' }>,
+  ): Promise<ScreenState> {
     try {
       const res = await this.purchase.purchase({
         userId,
@@ -257,7 +257,7 @@ export class WidgetScreensService {
     }
   }
 
-  private async claimTrial(userId: string): Promise<WidgetState> {
+  private async claimTrial(userId: string): Promise<ScreenState> {
     try {
       const res = await this.purchase.claimTrial(userId);
       return await this.key(userId, res.key.id, 'trial');
@@ -275,8 +275,8 @@ export class WidgetScreensService {
   private async renewTariffs(
     userId: string,
     keyId: string,
-    m?: WidgetMessage,
-  ): Promise<WidgetState> {
+    m?: ScreenMessage,
+  ): Promise<ScreenState> {
     const key = await this.keys.findOwned(keyId, userId);
     if (!key) return this.home(userId, 'gone');
     this.renewals.set(userId, { keyId, until: Date.now() + RENEW_MS });
@@ -287,8 +287,8 @@ export class WidgetScreensService {
   private async renewPay(
     userId: string,
     tariffId: string,
-    m?: WidgetMessage,
-  ): Promise<WidgetState> {
+    m?: ScreenMessage,
+  ): Promise<ScreenState> {
     const pending = this.pendingRenewal(userId);
     if (!pending) return this.home(userId, 'again');
     const [tariff, account] = await Promise.all([
@@ -313,8 +313,8 @@ export class WidgetScreensService {
 
   private async renew(
     userId: string,
-    cmd: Extract<WidgetCommand, { c: 'renew' }>,
-  ): Promise<WidgetState> {
+    cmd: Extract<ScreenCommand, { c: 'renew' }>,
+  ): Promise<ScreenState> {
     const pending = this.pendingRenewal(userId);
     if (!pending) return this.home(userId, 'again');
     try {
@@ -339,13 +339,13 @@ export class WidgetScreensService {
     }
   }
 
-  private async deleteAsk(userId: string, keyId: string): Promise<WidgetState> {
+  private async deleteAsk(userId: string, keyId: string): Promise<ScreenState> {
     const state = await this.key(userId, keyId);
     if (state.s !== 'k' || state.a === 1) return state;
     return { ...state, x: 'del' };
   }
 
-  private async deleteKey(userId: string, keyId: string): Promise<WidgetState> {
+  private async deleteKey(userId: string, keyId: string): Promise<ScreenState> {
     try {
       await this.purchase.discard(userId, keyId);
       return await this.home(userId, 'del');
@@ -368,7 +368,7 @@ export class WidgetScreensService {
   }
 }
 
-function purchaseMessage(err: unknown): WidgetMessage | null {
+function purchaseMessage(err: unknown): ScreenMessage | null {
   if (err instanceof InsufficientFundsError) return 'funds';
   if (err instanceof StaleBalanceError) return 'stale';
   if (err instanceof RatesUnavailableError) return 'rates';

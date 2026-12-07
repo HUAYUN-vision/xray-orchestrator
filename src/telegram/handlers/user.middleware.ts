@@ -3,8 +3,6 @@ import type { NextFunction } from 'grammy';
 import { UsersRepository } from '../../database/repositories/users.repository';
 import type { AppBot, BotContext } from '../bot-context';
 import type { BotHandler } from '../bot-handler.interface';
-import { getSender } from '../widget-query';
-
 /** Loads (or creates) the sender as `ctx.user`. Must run before any middleware that needs the user. */
 @Injectable()
 export class UserMiddleware implements BotHandler {
@@ -15,7 +13,7 @@ export class UserMiddleware implements BotHandler {
   }
 
   async handle(ctx: BotContext, next: NextFunction): Promise<void> {
-    const from = getSender(ctx);
+    const from = ctx.from;
     if (from && !from.is_bot) {
       ctx.user = await this.users.syncFromTelegram({
         telegramId: from.id,

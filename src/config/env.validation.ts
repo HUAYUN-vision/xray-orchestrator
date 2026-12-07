@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** Comma-separated amounts, up to 2 decimals, at most 6 (widget space); stored as strings. */
+/** Comma-separated amounts, up to 2 decimals, at most 6; stored as strings. */
 function presets(defaults: string) {
   return z
     .string()
@@ -85,7 +85,7 @@ export const envSchema = z
       .optional(),
     PAYMENTS_API_KEY: z.string().min(16).optional(),
     PAYMENTS_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
-    /** Top-up amounts on the widget buttons; empty — the currency is not offered. */
+    /** Top-up amounts on the menu buttons; empty — the currency is not offered. */
     TOPUP_PRESETS_RUB: presets('100,300,500,1000'),
     TOPUP_PRESETS_CNY: presets('10,30,50,100'),
     TOPUP_PRESETS_USDT: presets('5,10,20,50'),

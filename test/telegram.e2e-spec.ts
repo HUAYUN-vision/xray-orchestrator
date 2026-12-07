@@ -7,6 +7,7 @@ import { AppModule } from '../src/app.module';
 import { setupApp } from '../src/setup-app';
 import type { BotContext } from '../src/telegram/bot-context';
 import { DatabaseModule } from '../src/database/database.module';
+import { SUPPORTED_LOCALES } from '../src/i18n/i18n.constants';
 import { BOT } from '../src/telegram/telegram.constants';
 import { FakeDatabaseModule } from './helpers/fake-database.module';
 import { type ApiCall, makeOfflineBot, textUpdate } from './helpers/offline-bot';
@@ -30,6 +31,8 @@ describe('Telegram (e2e)', () => {
     app = moduleRef.createNestApplication({ logger: false });
     setupApp(app);
     await app.init();
+    // Profile sync keeps running after bootstrap. One turn lets it finish the command menu.
+    await new Promise((resolve) => setImmediate(resolve));
   });
 
   afterAll(async () => {
@@ -37,7 +40,9 @@ describe('Telegram (e2e)', () => {
   });
 
   it('on bootstrap sets the localized menu and starts polling', () => {
-    expect(calls.filter((c) => c.method === 'setMyCommands')).toHaveLength(3);
+    const menus = calls.filter((c) => c.method === 'setMyCommands');
+    // One menu per locale, plus the language-less default (the Russian text).
+    expect(menus).toHaveLength(SUPPORTED_LOCALES.length + 1);
     expect(bot.start).toHaveBeenCalled();
   });
 
@@ -60,7 +65,6 @@ describe('Telegram (e2e)', () => {
       expect(m.text).toContain('Баланс');
       // `d` (top-up) is there only when payments are configured.
       expect(buttonData(m)).toEqual(expect.arrayContaining(['subs', 'g']));
-      expect(calls.some((c) => c.method === 'sendWidget')).toBe(false);
     });
 
     it('uses Telegram language_code when nothing is saved', async () => {
@@ -88,22 +92,6 @@ describe('Telegram (e2e)', () => {
       expect(calls[1].payload).toMatchObject({ chat_id: 42, message_id: 9 });
       expect(calls[1].payload.text).toContain('Тарифы');
       expect(buttonData(calls[1].payload)).toEqual(['subs']);
-    });
-
-    it('a widget query is answered and the widget state is replaced', async () => {
-      await bot.handleUpdate({
-        update_id: 50,
-        widget_query: {
-          id: 'wq1',
-          from: { id: 42, is_bot: false, first_name: 'U' },
-          data: 'b',
-          chat: { id: 42, type: 'private', first_name: 'U' },
-          message_id: 9,
-        },
-      } as never);
-      expect(calls.map((c) => c.method)).toEqual(['answerWidgetQuery', 'editMessageWidgetData']);
-      expect(calls[0].payload).toMatchObject({ widget_query_id: 'wq1', data: 'ok' });
-      expect(JSON.parse(calls[1].payload.chat_data as string)).toMatchObject({ s: 'b', t: [] });
     });
 
     it('/language <code> switches the language for later messages', async () => {

@@ -31,7 +31,7 @@ export class BalanceAccount {
 
   /**
    * Incremented on every debit. A purchase passes the seqno it was shown,
-   * so a double tap in the widget cannot pay twice.
+   * so a double tap cannot pay twice.
    */
   @Column({ type: 'int', default: 1 })
   seqno: number;

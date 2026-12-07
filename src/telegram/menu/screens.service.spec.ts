@@ -1,10 +1,10 @@
 import { Logger } from '@nestjs/common';
-import { InsufficientFundsError, StaleBalanceError } from '../database/balance-ops';
-import { Currency, UserKeyStatus } from '../database/enums';
-import { KeyPurchaseError } from '../modules/keys/key-purchase.service';
-import { RatesUnavailableError } from '../modules/rates/exchange-rates.service';
-import { WidgetScreensService } from './widget-screens.service';
-import type { WidgetCommand } from './widget-state';
+import { InsufficientFundsError, StaleBalanceError } from '../../database/balance-ops';
+import { Currency, UserKeyStatus } from '../../database/enums';
+import { KeyPurchaseError } from '../../modules/keys/key-purchase.service';
+import { RatesUnavailableError } from '../../modules/rates/exchange-rates.service';
+import { ScreensService } from './screens.service';
+import type { ScreenCommand } from './screen-state';
 
 const T = '0b3f2c1e-8a7d-4c3b-9e2f-1a2b3c4d5e6f';
 const U = '00000000-0000-4000-8000-000000000001';
@@ -20,9 +20,9 @@ const tariff = {
 const account = { userId: U, rub: '500.12999999', cny: '0.00000000', usdt: '3.5', seqno: 7 };
 const key = { id: K, userId: U, status: UserKeyStatus.Active, expiresAt: future };
 
-describe('WidgetScreensService', () => {
+describe('ScreensService', () => {
   let deps: Record<string, Record<string, jest.Mock>>;
-  let service: WidgetScreensService;
+  let service: ScreensService;
 
   beforeAll(() => {
     Logger.overrideLogger(false);
@@ -51,7 +51,7 @@ describe('WidgetScreensService', () => {
       topUps: { presets: jest.fn().mockReturnValue([]) },
       users: { findById: jest.fn().mockResolvedValue({ id: U, trialKeyId: null }) },
     };
-    service = new WidgetScreensService(
+    service = new ScreensService(
       deps.balances as never,
       deps.tariffs as never,
       deps.keys as never,
@@ -62,8 +62,8 @@ describe('WidgetScreensService', () => {
     );
   });
 
-  const run = (cmd: WidgetCommand) => service.execute(U, cmd);
-  const buy: WidgetCommand = {
+  const run = (cmd: ScreenCommand) => service.execute(U, cmd);
+  const buy: ScreenCommand = {
     c: 'buy',
     tariffId: T,
     currency: Currency.RUB,

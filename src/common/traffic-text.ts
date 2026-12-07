@@ -4,6 +4,7 @@ import type { I18nService } from '../i18n/i18n.service';
 const UNIT: Record<Locale, readonly [string, string, string, string]> = {
   ru: ['Б', 'КБ', 'МБ', 'ГБ'],
   en: ['B', 'KB', 'MB', 'GB'],
+  zh: ['字节', 'KB', 'MB', 'GB'],
 };
 
 const STEP = [1, 1024, 1024 ** 2, 1024 ** 3] as const;

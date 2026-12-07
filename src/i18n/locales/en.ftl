@@ -41,7 +41,7 @@ command-start = Start
 command-help = Help
 command-language = Change language
 
-# Widget (w-*): strings are embedded into the widget HTML, no variables
+# Menu (w-*): short button and screen strings, no variables
 w-balance = Balance
 w-keys = Keys
 w-no-keys = No keys yet
@@ -103,7 +103,7 @@ traffic-of = { $used } of { $limit }
 traffic-unlimited = { $used }, no limit
 key-traffic = Traffic: { $traffic }
 
-# Subscription link (a regular message: copying is blocked inside the widget)
+# Subscription link (a regular message)
 sub-link = Subscription link for your key. Add it to Hiddify, v2rayN, v2rayNG, Streisand or FoXray:
 sub-copy = 📋 Copy link
 

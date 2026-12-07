@@ -6,8 +6,8 @@ import { TopUpService } from '../../modules/payments/top-up.service';
 import type { UsdtNetwork } from '../../modules/payments/usdt-network';
 import { UsersRepository } from '../../database/repositories/users.repository';
 import { I18nService } from '../../i18n/i18n.service';
-import { WidgetScreensService } from '../../widget/widget-screens.service';
-import { parseCommand, type WidgetState } from '../../widget/widget-state';
+import { parseCommand, type ScreenState } from '../menu/screen-state';
+import { ScreensService } from '../menu/screens.service';
 import type { AppBot, BotContext } from '../bot-context';
 import type { BotHandler } from '../bot-handler.interface';
 import { parseAppScreen } from '../menu/app-links';
@@ -51,7 +51,7 @@ export class MenuHandler implements BotHandler {
 
   constructor(
     private readonly menu: MenuService,
-    private readonly screens: WidgetScreensService,
+    private readonly screens: ScreensService,
     private readonly payments: PaymentMessagesService,
     private readonly topUps: TopUpService,
     private readonly users: UsersRepository,
@@ -125,7 +125,7 @@ export class MenuHandler implements BotHandler {
         await this.setLanguage(ctx, data.slice(LANGUAGE_PREFIX.length));
         view = await this.menu.view(await this.screens.home(userId), ctx.locale, userId);
       } else {
-        let state: WidgetState;
+        let state: ScreenState;
         if (cmd!.c === 'invoice') {
           const target = {
             userId,

@@ -50,6 +50,9 @@ describe('I18nService', () => {
     ['en', 'en'],
     ['en-US', 'en'],
     ['RU', 'ru'],
+    ['zh', 'zh'],
+    ['zh-CN', 'zh'],
+    ['zh-Hans', 'zh'],
     ['de', DEFAULT_LOCALE],
     [undefined, DEFAULT_LOCALE],
   ])('resolve(%p) → %p', (code, expected) => {

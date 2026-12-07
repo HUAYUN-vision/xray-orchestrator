@@ -1,13 +1,13 @@
-import { Currency } from '../database/enums';
-import { type UsdtNetwork, isUsdtNetwork } from '../modules/payments/usdt-network';
+import { Currency } from '../../database/enums';
+import { type UsdtNetwork, isUsdtNetwork } from '../../modules/payments/usdt-network';
 
 /**
- * Widget state (`chat_data`, ≤ 1 KB) and commands (`request` data, ≤ 64 B).
- * Short keys to stay within the limits; widget.html reads exactly these fields.
+ * Menu screen state and button commands (`callback_data`, ≤ 64 bytes).
+ * Short keys keep each button inside that limit.
  */
 
 /** Message shown on top of the screen; text is `w-m-<code>`. */
-export type WidgetMessage =
+export type ScreenMessage =
   | 'ok'
   | 'funds'
   | 'stale'
@@ -34,9 +34,9 @@ export type WidgetMessage =
 export type Balances = Record<Currency, string>;
 
 interface Base {
-  /** Changes on every update, so editMessageWidgetData never gets "not modified". */
+  /** Changes on every update. */
   n: number;
-  m?: WidgetMessage;
+  m?: ScreenMessage;
 }
 
 /**
@@ -81,8 +81,7 @@ export interface PayState extends Base {
 }
 
 /**
- * Top-up step (D20). `p` is always the full preset list: already-sent widgets ignore `v`
- * and still render every amount from `p`.
+ * Top-up step (D20). `p` is the full preset list.
  * `m` — payment methods, `a` — amounts for `y` (and `r` when USDT), `c` — USDT chains.
  */
 export interface TopUpState extends Base {
@@ -95,9 +94,7 @@ export interface TopUpState extends Base {
 }
 
 /**
- * Key: id, expiresAt, active, `u: 1` if a subscription link can be sent.
- * The link itself is not in chat_data: widget messages are protected and copyText
- * does not work there, so the bot sends the link as a regular message (D17).
+ * Key: id, expiresAt, active, `u: 1` if a subscription link can be shown.
  */
 export interface KeyState extends Base {
   s: 'k';
@@ -111,9 +108,9 @@ export interface KeyState extends Base {
   x?: 'del';
 }
 
-export type WidgetState = HomeState | TariffsState | PayState | KeyState | TopUpState;
+export type ScreenState = HomeState | TariffsState | PayState | KeyState | TopUpState;
 
-export type WidgetCommand =
+export type ScreenCommand =
   | { c: 'home' }
   | { c: 'tariffs' }
   | { c: 'pay'; tariffId: string }
@@ -148,8 +145,8 @@ const DELETE_RE = new RegExp(`^rm:(${UUID})$`);
 const DELETE_OK_RE = new RegExp(`^rm!:(${UUID})$`);
 const CHAIN_RE = new RegExp(`^d:(${NETWORK})$`);
 
-/** Parses a command from the widget; `null` for anything unexpected. */
-export function parseCommand(data: string): WidgetCommand | null {
+/** Parses a menu button command; `null` for anything unexpected. */
+export function parseCommand(data: string): ScreenCommand | null {
   if (data === 'h') return { c: 'home' };
   if (data === 'b') return { c: 'tariffs' };
   if (data === 'try') return { c: 'trial' };

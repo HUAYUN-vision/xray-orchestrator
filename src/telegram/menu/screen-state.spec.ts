@@ -1,5 +1,5 @@
-import { Currency } from '../database/enums';
-import { parseCommand } from './widget-state';
+import { Currency } from '../../database/enums';
+import { parseCommand } from './screen-state';
 
 const ID = '0b3f2c1e-8a7d-4c3b-9e2f-1a2b3c4d5e6f';
 

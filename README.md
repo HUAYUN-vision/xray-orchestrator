@@ -34,7 +34,7 @@ Telegram-бот для VPN на Xray: баланс, тарифы, ключи и 
 
 `WEBHOOK_URL` и `WEBHOOK_SECRET` обязательны при `BOT_MODE=webhook`. Вебхук принимается на `POST /{GLOBAL_PREFIX}/telegram/webhook`, в режиме polling этот путь отвечает 404.
 
-Интерфейс бота — меню на inline-кнопках: `/start` присылает сообщение с балансом и ключами, кнопки меняют это же сообщение. Из меню можно купить ключ, открыть ключ (ссылка-подписка с кнопкой копирования), пополнить баланс и сменить язык. HTML-виджет (Bot API 10.4) пока отложен: Telegram отвечает на `sendWidget` ошибкой `INPUT_MEDIA_WIDGET_NOT_ALLOWED`.
+Интерфейс бота — меню на inline-кнопках: `/start` присылает сообщение с балансом и ключами, кнопки меняют это же сообщение. Из меню можно купить ключ, открыть ключ (ссылка-подписка с кнопкой копирования), пополнить баланс и сменить язык.
 
 ## База данных
 
@@ -90,7 +90,7 @@ docker compose up -d db   # Postgres на 127.0.0.1:5478
 
 ## Локализация
 
-Переводы лежат в `src/i18n/locales/<код>.ftl` в формате [Fluent](https://projectfluent.org/). Язык пользователя определяется так: сохранённый выбор (`/language <код>`), затем `language_code` из Telegram, затем `ru`. Чтобы добавить язык, создайте файл `.ftl` с тем же набором ключей и добавьте код в `SUPPORTED_LOCALES` (`src/i18n/i18n.constants.ts`). Тест проверяет, что ключи во всех локалях совпадают.
+Переводы лежат в `src/i18n/locales/<код>.ftl` в формате [Fluent](https://projectfluent.org/). Сейчас это `ru`, `en` и `zh`. Язык пользователя определяется так: сохранённый выбор (`/language <код>`), затем `language_code` из Telegram, затем `ru`. Чтобы добавить язык, создайте файл `.ftl` с тем же набором ключей и добавьте код в `SUPPORTED_LOCALES` (`src/i18n/i18n.constants.ts`). Тест проверяет, что ключи во всех локалях совпадают.
 
 Выбранный язык хранится в БД (`users.language`).
 
@@ -133,7 +133,7 @@ src/
 ├── modules/health/     # health-check
 ├── database/           # TypeORM: entities, repositories (единственное место работы с БД)
 ├── i18n/               # переводы (Fluent): I18nService, locales/*.ftl
-├── telegram/           # бот: lifecycle, webhook, хендлеры, обёртки Bot API 10.4 (виджеты)
+├── telegram/           # бот: lifecycle, webhook, хендлеры, меню на кнопках
 ├── app.module.ts
 ├── setup-app.ts        # общая настройка приложения (main + e2e)
 └── main.ts

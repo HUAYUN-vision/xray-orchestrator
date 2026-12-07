@@ -65,7 +65,7 @@ describe('PaymentMessagesService', () => {
     service.onModuleInit();
   });
 
-  it('YooKassa: a message with a URL button, then "link sent" on the widget', async () => {
+  it('YooKassa: a message with a URL button, then "link sent" on the menu', async () => {
     await expect(service.sendInvoice(target, Currency.RUB, '300')).resolves.toEqual(screen('inv'));
     expect(topUps.create).toHaveBeenCalledWith({
       userId: 'u1',
@@ -96,7 +96,7 @@ describe('PaymentMessagesService', () => {
     expect(bot.api.sendMessage).not.toHaveBeenCalled();
   });
 
-  it('top-up error → "unavailable" on the widget, no message', async () => {
+  it('top-up error → "unavailable" on the menu, no message', async () => {
     topUps.create.mockRejectedValue(new TopUpError('provider'));
     await expect(service.sendInvoice(target, Currency.RUB, '300')).resolves.toEqual(
       screen('payerr'),

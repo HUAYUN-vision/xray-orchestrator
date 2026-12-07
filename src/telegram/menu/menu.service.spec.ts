@@ -3,7 +3,7 @@ import { Currency } from '../../database/enums';
 import type { Locale } from '../../i18n/i18n.constants';
 import { I18nService } from '../../i18n/i18n.service';
 import { RatesUnavailableError } from '../../modules/rates/exchange-rates.service';
-import type { WidgetState } from '../../widget/widget-state';
+import type { ScreenState } from './screen-state';
 import { APP_LINKS, APP_PLATFORMS } from './app-links';
 import { MenuService, type MenuView } from './menu.service';
 
@@ -29,7 +29,7 @@ describe('MenuService', () => {
     ),
   };
   const menu = new MenuService(i18n, screens as never, purchase as never);
-  const view = (s: WidgetState, locale: Locale = 'ru') => menu.view(s, locale, 'u1');
+  const view = (s: ScreenState, locale: Locale = 'ru') => menu.view(s, locale, 'u1');
 
   it('home: balance, subscriptions, top-up and language; keys stay off this screen', async () => {
     const v = await view({ s: 'h', n: 1, b, k: [[K, exp, 1]], f: 1 });
@@ -180,7 +180,7 @@ describe('MenuService', () => {
   });
 
   it('top-up: payment methods, then amounts, then a chain for crypto', async () => {
-    const presets: WidgetState = {
+    const presets: ScreenState = {
       s: 'd',
       n: 1,
       v: 'm',
@@ -261,7 +261,7 @@ describe('MenuService', () => {
 
   it('language: every locale, the current one marked', () => {
     const v = menu.languageView('en');
-    expect(data(v)).toEqual(['g:ru', 'g:en', 'h']);
+    expect(data(v)).toEqual(['g:ru', 'g:en', 'g:zh', 'h']);
     expect(buttons(v)[1].text).toBe('✅ English');
   });
 

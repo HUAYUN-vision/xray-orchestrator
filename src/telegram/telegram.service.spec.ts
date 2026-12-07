@@ -44,7 +44,7 @@ describe('TelegramService', () => {
     expect(handler.register).toHaveBeenCalledWith(bot);
     expect(bot.catch).toHaveBeenCalled();
     expect(bot.start).toHaveBeenCalledWith(
-      expect.objectContaining({ allowed_updates: expect.arrayContaining(['widget_query']) }),
+      expect.objectContaining({ allowed_updates: ['message', 'callback_query'] }),
     );
     expect(bot.api.setWebhook).not.toHaveBeenCalled();
   });

@@ -12,7 +12,7 @@ import {
   isUsdtNetwork,
 } from '../../modules/payments/usdt-network';
 import { I18nService } from '../../i18n/i18n.service';
-import { WidgetScreensService } from '../../widget/widget-screens.service';
+import { ScreensService } from './screens.service';
 import type {
   Balances,
   HomeState,
@@ -20,9 +20,9 @@ import type {
   PayState,
   TariffsState,
   TopUpState,
-  WidgetMessage,
-  WidgetState,
-} from '../../widget/widget-state';
+  ScreenMessage,
+  ScreenState,
+} from './screen-state';
 import { formatTrafficBytes, trafficLine, trafficRatio } from '../../common/traffic-text';
 import { APP_LINKS, APP_PLATFORMS, appBack, appCallback, type AppScreen } from './app-links';
 import { date, esc, money, SYMBOL } from './format';
@@ -62,7 +62,7 @@ export function amountBack(target: CustomAmount): string {
 }
 
 /** Messages that report success; the rest are shown as warnings. */
-const OK_MESSAGES = new Set<WidgetMessage>(['ok', 'link', 'inv', 'dep', 'trial', 'renewed', 'del']);
+const OK_MESSAGES = new Set<ScreenMessage>(['ok', 'link', 'inv', 'dep', 'trial', 'renewed', 'del']);
 
 export interface MenuView {
   text: string;
@@ -72,19 +72,18 @@ export interface MenuView {
 type Row = InlineKeyboardButton[];
 
 /**
- * Text menu with inline buttons (D21): renders the same screen states as the widget,
- * so all logic stays in WidgetScreensService. Button data uses the widget command
- * protocol (≤ 64 bytes, see widget-state.ts), plus `g` / `g:<code>` for the language.
+ * Text menu with inline buttons (D21). Button data uses the screen command
+ * protocol (≤ 64 bytes, see screen-state.ts), plus `g` / `g:<code>` for the language.
  */
 @Injectable()
 export class MenuService {
   constructor(
     private readonly i18n: I18nService,
-    private readonly screens: WidgetScreensService,
+    private readonly screens: ScreensService,
     private readonly purchase: KeyPurchaseService,
   ) {}
 
-  async view(state: WidgetState, locale: Locale, userId: string): Promise<MenuView> {
+  async view(state: ScreenState, locale: Locale, userId: string): Promise<MenuView> {
     const t: T = (key, args) => this.i18n.t(locale, key, args);
     let body: { lines: string[]; rows: Row[] };
     switch (state.s) {
@@ -353,7 +352,7 @@ export class MenuService {
     return { lines, rows };
   }
 
-  private message(m: WidgetMessage, t: T): string {
+  private message(m: ScreenMessage, t: T): string {
     return `${OK_MESSAGES.has(m) ? '✅' : '⚠️'} ${t(`w-m-${m}`)}`;
   }
 }

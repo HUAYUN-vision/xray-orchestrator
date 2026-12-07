@@ -96,14 +96,14 @@ describe('MenuHandler', () => {
     expect(c.answerCallbackQuery).not.toHaveBeenCalled();
   });
 
-  it('subscriptions: loads the key list and does not run a widget command', async () => {
+  it('subscriptions: loads the key list and does not run a screen command', async () => {
     await tap(ctx('subs'));
     expect(screens.home).toHaveBeenCalledWith('u1');
     expect(menu.subscriptionsView).toHaveBeenCalledWith(home, 'ru');
     expect(screens.execute).not.toHaveBeenCalled();
   });
 
-  it('app links: opens the platform list without a widget command', async () => {
+  it('app links: opens the platform list without a screen command', async () => {
     await tap(ctx('app'));
     expect(menu.appsView).toHaveBeenCalledWith('ru', { platform: null, keyId: null });
     expect(screens.execute).not.toHaveBeenCalled();

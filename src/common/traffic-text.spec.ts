@@ -21,6 +21,8 @@ describe('traffic text', () => {
     expect(formatTrafficBytes(1536, 'ru')).toBe('1,5 КБ');
     expect(formatTrafficBytes(1.5 * GIB, 'ru')).toBe('1,5 ГБ');
     expect(formatTrafficBytes(100 * GIB, 'en')).toBe('100 GB');
+    expect(formatTrafficBytes(1.5 * GIB, 'zh')).toBe('1.5 GB');
+    expect(formatTrafficBytes(512, 'zh')).toBe('512 字节');
   });
 
   it('says how much is used out of the limit', () => {

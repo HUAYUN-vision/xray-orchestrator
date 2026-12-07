@@ -37,6 +37,7 @@ describe('LanguageHandler', () => {
     expect(text).toContain('Текущий язык: Русский');
     expect(text).toContain('en — English');
     expect(text).toContain('ru — Русский');
+    expect(text).toContain('zh — 中文');
   });
 
   it('switches, saves and answers in the new language', async () => {

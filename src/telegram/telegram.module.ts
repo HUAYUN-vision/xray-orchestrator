@@ -7,7 +7,7 @@ import { KeysModule } from '../modules/keys/keys.module';
 import { PaymentsModule } from '../modules/payments/payments.module';
 import { ServersModule } from '../modules/servers/servers.module';
 import { TariffsModule } from '../modules/tariffs/tariffs.module';
-import { WidgetModule } from '../widget/widget.module';
+import { SubscriptionModule } from '../modules/subscription/subscription.module';
 import type { BotContext } from './bot-context';
 import type { BotHandler } from './bot-handler.interface';
 import { AdminHandler } from './handlers/admin.handler';
@@ -20,24 +20,23 @@ import { I18nMiddleware } from './handlers/i18n.middleware';
 import { LanguageHandler } from './handlers/language.handler';
 import { MenuHandler } from './handlers/menu.handler';
 import { UserMiddleware } from './handlers/user.middleware';
-import { WidgetHandler } from './handlers/widget.handler';
 import { BOT, BOT_HANDLERS } from './telegram.constants';
 import { TelegramWebhookController } from './telegram-webhook.controller';
 import { MenuService } from './menu/menu.service';
+import { ScreensService } from './menu/screens.service';
 import { PaymentMessagesService } from './payment-messages.service';
 import { ServerDownAlertService } from './server-down-alert.service';
 import { TelegramService } from './telegram.service';
-import { WidgetApiService } from './widget-api.service';
 
 @Module({
   imports: [
     DatabaseModule,
     I18nModule,
-    WidgetModule,
     KeysModule,
     ServersModule,
     TariffsModule,
     PaymentsModule,
+    SubscriptionModule,
   ],
   controllers: [TelegramWebhookController],
   providers: [
@@ -56,8 +55,8 @@ import { WidgetApiService } from './widget-api.service';
     SitesAdminHandler,
     GeoAdminHandler,
     MenuHandler,
-    WidgetHandler,
     MenuService,
+    ScreensService,
     {
       // Order matters: middleware runs in this order. UserMiddleware → I18nMiddleware first.
       // New handlers: add the class to providers and to `inject` here.
@@ -73,15 +72,13 @@ import { WidgetApiService } from './widget-api.service';
         SitesAdminHandler,
         GeoAdminHandler,
         MenuHandler,
-        WidgetHandler,
       ],
       useFactory: (...handlers: BotHandler[]) => handlers,
     },
     TelegramService,
-    WidgetApiService,
     PaymentMessagesService,
     ServerDownAlertService,
   ],
-  exports: [BOT, WidgetApiService],
+  exports: [BOT],
 })
 export class TelegramModule {}

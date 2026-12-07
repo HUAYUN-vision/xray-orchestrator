@@ -10,7 +10,7 @@ import {
   type TariffChange,
   TariffsAdminService,
 } from '../../modules/tariffs/tariffs-admin.service';
-import { MAX_TARIFFS } from '../../widget/widget-screens.service';
+import { MAX_TARIFFS } from '../menu/screens.service';
 import type { AppBot, BotContext } from '../bot-context';
 import type { BotHandler } from '../bot-handler.interface';
 import { esc, money } from '../menu/format';

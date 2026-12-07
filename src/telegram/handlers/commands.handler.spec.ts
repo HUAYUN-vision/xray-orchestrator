@@ -20,7 +20,7 @@ describe('CommandsHandler', () => {
     expect(text).toContain('/language');
   });
 
-  it('registers /help on the bot (/start belongs to the widget)', () => {
+  it('registers /help on the bot (/start belongs to the menu)', () => {
     const command = jest.fn<void, [string, unknown]>();
     handler.register({ command } as unknown as AppBot);
     expect(command.mock.calls.map((c) => c[0])).toEqual(['help']);
