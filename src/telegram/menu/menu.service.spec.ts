@@ -4,6 +4,7 @@ import type { Locale } from '../../i18n/i18n.constants';
 import { I18nService } from '../../i18n/i18n.service';
 import { RatesUnavailableError } from '../../modules/rates/exchange-rates.service';
 import type { WidgetState } from '../../widget/widget-state';
+import { APP_LINKS, APP_PLATFORMS } from './app-links';
 import { MenuService, type MenuView } from './menu.service';
 
 const K = '11111111-1111-4111-8111-111111111111';
@@ -30,18 +31,30 @@ describe('MenuService', () => {
   const menu = new MenuService(i18n, screens as never, purchase as never);
   const view = (s: WidgetState, locale: Locale = 'ru') => menu.view(s, locale, 'u1');
 
-  it('home: balances, keys as buttons, buy / top-up / language', async () => {
+  it('home: balance, subscriptions, top-up and language; keys stay off this screen', async () => {
     const v = await view({ s: 'h', n: 1, b, k: [[K, exp, 1]], f: 1 });
     expect(v.text).toContain('150.00 ₽ · 0.00 ¥ · 2.41 $');
-    expect(buttons(v)[0].text).toBe('🟢 11111111 · до 31.12.2026');
-    expect(data(v)).toEqual([`k:${K}`, 'b', 'd', 'g']);
+    expect(v.text).not.toContain('11111111');
+    expect(buttons(v)[0].text).toBe('🔑 Мои подписки');
+    expect(data(v)).toEqual(['subs', 'd', 'app', 'g']);
   });
 
   it('home without top-up has no top-up button; a message goes on top', async () => {
     const v = await view({ s: 'h', n: 1, b, k: [], m: 'err' });
     expect(v.text.startsWith('⚠️ ')).toBe(true);
-    expect(v.text).toContain(i18n.t('ru', 'w-no-keys'));
-    expect(data(v)).toEqual(['b', 'g']);
+    expect(v.text).not.toContain(i18n.t('ru', 'w-no-keys'));
+    expect(data(v)).toEqual(['subs', 'app', 'g']);
+  });
+
+  it('subscriptions: every key, then buy', () => {
+    const v = menu.subscriptionsView({ s: 'h', n: 1, b, k: [[K, exp, 1]] }, 'ru');
+    expect(v.text).toContain('Мои подписки');
+    expect(buttons(v)[0].text).toBe('🟢 11111111 · до 31.12.2026');
+    expect(data(v)).toEqual([`k:${K}`, 'b', 'h']);
+
+    const empty = menu.subscriptionsView({ s: 'h', n: 1, b, k: [] }, 'ru');
+    expect(empty.text).toContain(i18n.t('ru', 'w-no-keys'));
+    expect(data(empty)).toEqual(['b', 'h']);
   });
 
   it('pay: buttons only for affordable currencies, prices listed when some are not', async () => {
@@ -67,7 +80,7 @@ describe('MenuService', () => {
     expect(v.text).toContain('Трафик: 0 Б, без лимита');
     expect(v.text).toContain(`<code>${URL}</code>`);
     expect(buttons(v)[0]).toEqual({ text: i18n.t('ru', 'sub-copy'), copy_text: { text: URL } });
-    expect(data(v)).toEqual([null, `rn:${K}`, 'h']);
+    expect(data(v)).toEqual([null, `app:k:${K}`, `rn:${K}`, 'subs']);
   });
 
   it('renewal says that days are added to the end date', async () => {
@@ -87,7 +100,7 @@ describe('MenuService', () => {
       t: [[T, 30, '0', Currency.RUB, null]],
     });
     expect(buttons(buy)[0].text).toBe('30 дн. — 0 ₽ · безлимит');
-    expect(data(buy)).toEqual([`t:${T}`, 'h']);
+    expect(data(buy)).toEqual([`t:${T}`, 'subs']);
 
     purchase.priceIn.mockResolvedValueOnce({ currency: Currency.RUB, amount: '1610.50' });
     const converted = await view({
@@ -137,7 +150,7 @@ describe('MenuService', () => {
   it('key list and screen show traffic used out of the limit', async () => {
     const used = 1.5 * 1024 ** 3;
     const limit = 100 * 1024 ** 3;
-    const home = await view({ s: 'h', n: 1, b, k: [[K, exp, 1, used, limit]] });
+    const home = menu.subscriptionsView({ s: 'h', n: 1, b, k: [[K, exp, 1, used, limit]] }, 'ru');
     expect(buttons(home)[0].text).toBe('🟢 11111111 · до 31.12.2026 · 1,5 ГБ из 100 ГБ');
     const screen = await view({ s: 'k', n: 1, i: K, e: exp, a: 1, tr: [used, limit] });
     expect(screen.text).toContain('Трафик: 1,5 ГБ из 100 ГБ');
@@ -146,7 +159,7 @@ describe('MenuService', () => {
   it('expired key: renew and delete, no link', async () => {
     const v = await view({ s: 'k', n: 1, i: K, e: exp, a: 0 });
     expect(v.text).toContain(i18n.t('ru', 'w-expired'));
-    expect(data(v)).toEqual([`rn:${K}`, `rm:${K}`, 'h']);
+    expect(data(v)).toEqual([`rn:${K}`, `rm:${K}`, 'subs']);
   });
 
   it('delete asks for confirmation', async () => {
@@ -157,7 +170,7 @@ describe('MenuService', () => {
 
   it('home does not offer a trial', async () => {
     const v = await view({ s: 'h', n: 1, b, k: [], trial: 3 });
-    expect(data(v)).toEqual(['b', 'g']);
+    expect(data(v)).toEqual(['subs', 'app', 'g']);
     expect(v.text.toLowerCase()).not.toContain('пробн');
     expect(
       buttons(v)
@@ -212,6 +225,38 @@ describe('MenuService', () => {
     const v = menu.amountView(Currency.RUB, { min: '100', max: '100000' }, 'ru', 'd:y');
     expect(v.text).toContain('от 100 ₽ до 100000 ₽');
     expect(data(v)).toEqual(['d:y']);
+  });
+
+  it('app links: four platforms, then store buttons, back to the key', () => {
+    const list = menu.appsView('ru', { platform: null, keyId: null });
+    expect(list.text).toContain('Ссылки на приложение');
+    expect(data(list)).toEqual(['app:a', 'app:i', 'app:m', 'app:w', 'h']);
+    expect(buttons(list).map((x) => x.text)).toEqual([
+      'Android',
+      'iOS',
+      'Mac',
+      'Windows',
+      '⬅️ Назад',
+    ]);
+
+    const fromKey = menu.appsView('ru', { platform: null, keyId: K });
+    expect(data(fromKey)).toEqual([
+      `app:a:${K}`,
+      `app:i:${K}`,
+      `app:m:${K}`,
+      `app:w:${K}`,
+      `k:${K}`,
+    ]);
+
+    for (const platform of APP_PLATFORMS) {
+      const apps = menu.appsView('en', { platform, keyId: K });
+      const rows = apps.reply_markup.inline_keyboard;
+      expect(rows.slice(0, -1).map((row) => row[0])).toEqual(
+        APP_LINKS[platform].map((app) => ({ text: app.label, url: app.url })),
+      );
+      expect(rows.at(-1)?.[0]).toEqual({ text: '⬅️ Back', callback_data: `app:k:${K}` });
+      for (const app of APP_LINKS[platform]) expect(app.url.startsWith('https://')).toBe(true);
+    }
   });
 
   it('language: every locale, the current one marked', () => {

@@ -256,6 +256,16 @@ admin-geo-row = { $country } <code>{ $ip }</code> — { $seen }
 # Меню на кнопках (D21)
 menu-language = Язык
 menu-language-title = Выберите язык
+menu-subs = Мои подписки
+menu-subs-title = Мои подписки
+menu-apps = Ссылки на приложение
+menu-apps-title = Ссылки на приложение
+menu-apps-hint = Эти приложения открывают ссылку-подписку из бота. Если в магазине приложения нет, его нет в регионе этого аккаунта.
+menu-apps-platform-hint = Установите приложение и добавьте в него ссылку-подписку из бота.
+menu-apps-android = Android
+menu-apps-ios = iOS
+menu-apps-mac = Mac
+menu-apps-windows = Windows
 menu-price = Цена
 menu-topup-custom = Своя сумма
 menu-topup-amount = Напишите сумму пополнения сообщением — от { $min } до { $max }.

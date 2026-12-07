@@ -24,12 +24,15 @@ import type {
   WidgetState,
 } from '../../widget/widget-state';
 import { formatTrafficBytes, trafficLine, trafficRatio } from '../../common/traffic-text';
+import { APP_LINKS, APP_PLATFORMS, appBack, appCallback, type AppScreen } from './app-links';
 import { date, esc, money, SYMBOL } from './format';
 import { currencyForLocale } from './locale-currency';
 
 /** Callback data of the language screen and of a language choice (`g:<code>`). */
 export const LANGUAGE_SCREEN = 'g';
 export const LANGUAGE_PREFIX = 'g:';
+/** Callback data of the subscription list. */
+export const SUBSCRIPTIONS_SCREEN = 'subs';
 /** Callback data of "custom amount": `a:<currency>` or `a:usdt:<network>`. */
 export const CUSTOM_AMOUNT_PREFIX = 'a:';
 
@@ -86,7 +89,7 @@ export class MenuService {
     let body: { lines: string[]; rows: Row[] };
     switch (state.s) {
       case 'h':
-        body = this.home(state, t, locale);
+        body = this.home(state, t);
         break;
       case 'b':
         body = await this.tariffs(state, t, locale);
@@ -125,6 +128,51 @@ export class MenuService {
     };
   }
 
+  /** Every key of the user, then the button that buys a new one (D53). */
+  subscriptionsView(s: HomeState, locale: Locale): MenuView {
+    const t: T = (key, args) => this.i18n.t(locale, key, args);
+    const lines = [`🔑 <b>${t('menu-subs-title')}</b>`];
+    if (s.k.length === 0) lines.push('', `<i>${t('w-no-keys')}</i>`);
+    const rows: Row[] = s.k.map((key) => [
+      { text: keyButton(t, locale, this.i18n, key), callback_data: `k:${key[0]}` },
+    ]);
+    rows.push(
+      [{ text: `🛒 ${t('w-buy')}`, callback_data: 'b' }],
+      [{ text: `⬅️ ${t('w-back')}`, callback_data: 'h' }],
+    );
+    return { text: lines.join('\n'), reply_markup: { inline_keyboard: rows } };
+  }
+
+  /**
+   * App links (D52). No platform yet: Android, iOS, Mac, Windows.
+   * A platform: URL buttons for clients that open the subscription link.
+   */
+  appsView(locale: Locale, screen: AppScreen): MenuView {
+    const t = (key: string) => this.i18n.t(locale, key);
+    const back = { text: `⬅️ ${t('w-back')}`, callback_data: appBack(screen) };
+    if (!screen.platform) {
+      return {
+        text: `📲 <b>${esc(t('menu-apps-title'))}</b>\n\n${esc(t('menu-apps-hint'))}`,
+        reply_markup: {
+          inline_keyboard: [
+            ...APP_PLATFORMS.map((platform) => [
+              {
+                text: t(`menu-apps-${platform}`),
+                callback_data: appCallback(platform, screen.keyId),
+              },
+            ]),
+            [back],
+          ],
+        },
+      };
+    }
+    const links = APP_LINKS[screen.platform].map((app) => [{ text: app.label, url: app.url }]);
+    return {
+      text: `📲 <b>${esc(t(`menu-apps-${screen.platform}`))}</b>\n\n${esc(t('menu-apps-platform-hint'))}`,
+      reply_markup: { inline_keyboard: [...links, [back]] },
+    };
+  }
+
   /** Prompt for a custom top-up amount; the amount comes as a text message. */
   amountView(currency: Currency, limits: AmountLimits, locale: Locale, back = 'd'): MenuView {
     const t = (key: string, args?: Record<string, string>) => this.i18n.t(locale, key, args);
@@ -137,17 +185,11 @@ export class MenuService {
     };
   }
 
-  private home(s: HomeState, t: T, locale: Locale) {
-    const lines = [`💰 <b>${t('w-balance')}</b>`, balances(s.b), '', `🔑 <b>${t('w-keys')}</b>`];
-    if (s.k.length === 0) lines.push(`<i>${t('w-no-keys')}</i>`);
-    const rows: Row[] = s.k.map((key) => [
-      {
-        text: keyButton(t, locale, this.i18n, key),
-        callback_data: `k:${key[0]}`,
-      },
-    ]);
-    rows.push([{ text: `🛒 ${t('w-buy')}`, callback_data: 'b' }]);
+  private home(s: HomeState, t: T) {
+    const lines = [`💰 <b>${t('w-balance')}</b>`, balances(s.b)];
+    const rows: Row[] = [[{ text: `🔑 ${t('menu-subs')}`, callback_data: SUBSCRIPTIONS_SCREEN }]];
     if (s.f) rows.push([{ text: `💳 ${t('w-topup')}`, callback_data: 'd' }]);
+    rows.push([{ text: `📲 ${t('menu-apps')}`, callback_data: 'app' }]);
     rows.push([{ text: `🌐 ${t('menu-language')}`, callback_data: LANGUAGE_SCREEN }]);
     return { lines, rows };
   }
@@ -168,7 +210,9 @@ export class MenuService {
         ];
       }),
     );
-    rows.push([{ text: `⬅️ ${t('w-back')}`, callback_data: s.k ? `k:${s.k}` : 'h' }]);
+    rows.push([
+      { text: `⬅️ ${t('w-back')}`, callback_data: s.k ? `k:${s.k}` : SUBSCRIPTIONS_SCREEN },
+    ]);
     return { lines, rows };
   }
 
@@ -219,6 +263,7 @@ export class MenuService {
     if (url) {
       lines.push('', t('w-howto'), '', `<code>${esc(url)}</code>`);
       rows.push([{ text: t('sub-copy'), copy_text: { text: url } }]);
+      rows.push([{ text: `📲 ${t('menu-apps')}`, callback_data: `app:k:${s.i}` }]);
     }
     if (s.a === 0 && s.x === 'del') {
       lines.push('', t('w-delete-ask'));
@@ -230,7 +275,7 @@ export class MenuService {
     }
     rows.push([{ text: t('w-renew'), callback_data: `rn:${s.i}` }]);
     if (s.a === 0) rows.push([{ text: t('w-delete'), callback_data: `rm:${s.i}` }]);
-    rows.push([{ text: `⬅️ ${t('w-back')}`, callback_data: 'h' }]);
+    rows.push([{ text: `⬅️ ${t('w-back')}`, callback_data: SUBSCRIPTIONS_SCREEN }]);
     return { lines, rows };
   }
 

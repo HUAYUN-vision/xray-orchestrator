@@ -10,11 +10,13 @@ import { WidgetScreensService } from '../../widget/widget-screens.service';
 import { parseCommand, type WidgetState } from '../../widget/widget-state';
 import type { AppBot, BotContext } from '../bot-context';
 import type { BotHandler } from '../bot-handler.interface';
+import { parseAppScreen } from '../menu/app-links';
 import { money } from '../menu/format';
 import {
   LANGUAGE_PREFIX,
   LANGUAGE_SCREEN,
   MenuService,
+  SUBSCRIPTIONS_SCREEN,
   amountBack,
   parseCustomAmount,
   type MenuView,
@@ -84,8 +86,10 @@ export class MenuHandler implements BotHandler {
     const data = ctx.callbackQuery?.data ?? '';
     const isLanguage = data === LANGUAGE_SCREEN || data.startsWith(LANGUAGE_PREFIX);
     const custom = parseCustomAmount(data);
-    const cmd = isLanguage || custom ? null : parseCommand(data);
-    if (!isLanguage && !custom && !cmd) return next();
+    const apps = parseAppScreen(data);
+    const isSubs = data === SUBSCRIPTIONS_SCREEN;
+    const cmd = isLanguage || custom || apps || isSubs ? null : parseCommand(data);
+    if (!isLanguage && !custom && !apps && !isSubs && !cmd) return next();
 
     await ctx.answerCallbackQuery().catch(() => undefined);
     const message = ctx.callbackQuery?.message;
@@ -111,6 +115,10 @@ export class MenuHandler implements BotHandler {
         } else {
           view = await this.menu.view(await this.screens.topUp(userId), ctx.locale, userId);
         }
+      } else if (apps) {
+        view = this.menu.appsView(ctx.locale, apps);
+      } else if (isSubs) {
+        view = this.menu.subscriptionsView(await this.screens.home(userId), ctx.locale);
       } else if (data === LANGUAGE_SCREEN) {
         view = this.menu.languageView(ctx.locale);
       } else if (isLanguage) {

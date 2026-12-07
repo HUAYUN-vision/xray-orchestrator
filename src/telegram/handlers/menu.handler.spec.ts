@@ -27,6 +27,8 @@ describe('MenuHandler', () => {
     menu = {
       view: jest.fn().mockResolvedValue(view),
       languageView: jest.fn().mockReturnValue(view),
+      appsView: jest.fn().mockReturnValue(view),
+      subscriptionsView: jest.fn().mockReturnValue(view),
       amountView: jest.fn().mockReturnValue(view),
     };
     screens = {
@@ -92,6 +94,25 @@ describe('MenuHandler', () => {
     ).onCallback(c, next);
     expect(next).toHaveBeenCalled();
     expect(c.answerCallbackQuery).not.toHaveBeenCalled();
+  });
+
+  it('subscriptions: loads the key list and does not run a widget command', async () => {
+    await tap(ctx('subs'));
+    expect(screens.home).toHaveBeenCalledWith('u1');
+    expect(menu.subscriptionsView).toHaveBeenCalledWith(home, 'ru');
+    expect(screens.execute).not.toHaveBeenCalled();
+  });
+
+  it('app links: opens the platform list without a widget command', async () => {
+    await tap(ctx('app'));
+    expect(menu.appsView).toHaveBeenCalledWith('ru', { platform: null, keyId: null });
+    expect(screens.execute).not.toHaveBeenCalled();
+
+    await tap(ctx(`app:a:${'11111111-1111-4111-8111-111111111111'}`));
+    expect(menu.appsView).toHaveBeenCalledWith('ru', {
+      platform: 'android',
+      keyId: '11111111-1111-4111-8111-111111111111',
+    });
   });
 
   it('language: screen, then the choice is saved and home is shown in it', async () => {

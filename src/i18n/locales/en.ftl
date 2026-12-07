@@ -256,6 +256,16 @@ admin-geo-row = { $country } <code>{ $ip }</code> — { $seen }
 # Button menu (D21)
 menu-language = Language
 menu-language-title = Choose a language
+menu-subs = My subscriptions
+menu-subs-title = My subscriptions
+menu-apps = App links
+menu-apps-title = App links
+menu-apps-hint = These apps open the subscription link from the bot. If a store does not list an app, that account region does not have it.
+menu-apps-platform-hint = Install the app and add the subscription link from the bot.
+menu-apps-android = Android
+menu-apps-ios = iOS
+menu-apps-mac = Mac
+menu-apps-windows = Windows
 menu-price = Price
 menu-topup-custom = Custom amount
 menu-topup-amount = Send the top-up amount as a message, from { $min } to { $max }.

@@ -59,7 +59,7 @@ describe('Telegram (e2e)', () => {
       expect(m.text).toContain('Привет');
       expect(m.text).toContain('Баланс');
       // `d` (top-up) is there only when payments are configured.
-      expect(buttonData(m)).toEqual(expect.arrayContaining(['b', 'g']));
+      expect(buttonData(m)).toEqual(expect.arrayContaining(['subs', 'g']));
       expect(calls.some((c) => c.method === 'sendWidget')).toBe(false);
     });
 
@@ -87,7 +87,7 @@ describe('Telegram (e2e)', () => {
       expect(calls.map((c) => c.method)).toEqual(['answerCallbackQuery', 'editMessageText']);
       expect(calls[1].payload).toMatchObject({ chat_id: 42, message_id: 9 });
       expect(calls[1].payload.text).toContain('Тарифы');
-      expect(buttonData(calls[1].payload)).toEqual(['h']);
+      expect(buttonData(calls[1].payload)).toEqual(['subs']);
     });
 
     it('a widget query is answered and the widget state is replaced', async () => {
