@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { serverCountryLabel } from '../../common/country-label';
-import { subscriptionUserInfo, trafficLine, trafficRatio } from '../../common/traffic-text';
+import { subscriptionUserInfo, trafficRatio } from '../../common/traffic-text';
 import { AppConfigService } from '../../config/app-config.service';
 import { ServersRepository } from '../../database/repositories/servers.repository';
 import { SiteVisitsRepository } from '../../database/repositories/site-visits.repository';
@@ -34,7 +34,7 @@ export interface Subscription {
   body: Record<string, unknown>[] | Record<string, unknown>;
   /** `subscription-userinfo` header value: traffic and expiry for client apps. */
   userInfo: string;
-  /** Human-readable used/limit line, in the key owner's language (D32). */
+  /** `profile-title`: VPN name from `bot-name`. Traffic stays in `userInfo` (D57). */
   title: string;
   /** Browser page copy. The config itself stays in `body` (D49). */
   page: SubscriptionPageContent;
@@ -108,7 +108,7 @@ export class SubscriptionService {
       key.trafficLimit,
       Math.floor(key.expiresAt.getTime() / 1000),
     );
-    const title = trafficLine(this.i18n, locale, key.trafficUsed, key.trafficLimit);
+    const title = this.i18n.t(locale, 'bot-name');
     const page = this.page(locale, key, servers);
 
     return { body, userInfo, title, page };

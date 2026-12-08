@@ -3,6 +3,7 @@ import { Logger, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import helmet from 'helmet';
 import request from 'supertest';
+import { encodeProfileTitle } from '../../common/traffic-text';
 import { SiteVisitsRepository } from '../../database/repositories/site-visits.repository';
 import { CountryService } from '../geo/country.service';
 import type { SubscriptionPageContent } from './subscription-page';
@@ -44,7 +45,7 @@ describe('SubscriptionController', () => {
       Promise.resolve({
         body: format === 'singbox' ? { secret: 'reality-key' } : [{ secret: 'reality-key' }],
         userInfo: 'upload=0; download=1; expire=1',
-        title: 'Трафик: 1 КБ, без лимита',
+        title: 'Huayun VPN',
         page,
       }),
     );
@@ -90,6 +91,8 @@ describe('SubscriptionController', () => {
       .set('Accept', HTML_ACCEPT)
       .expect(200);
     expect(json.headers['content-type']).toMatch(/application\/json/);
+    expect(json.headers['profile-title']).toBe(encodeProfileTitle('Huayun VPN'));
+    expect(json.headers['subscription-userinfo']).toBe('upload=0; download=1; expire=1');
     expect(json.body).toEqual([{ secret: 'reality-key' }]);
 
     const html = await request(server)

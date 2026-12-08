@@ -260,10 +260,10 @@ describe('SubscriptionService', () => {
     expect(config.route.final).toBe('proxy');
   });
 
-  it('reports used traffic out of the limit, in the owner language', async () => {
+  it('names the profile after the VPN and reports traffic in userinfo', async () => {
     const sub = await service.build(KEY_ID);
     expect(sub!.userInfo).toBe('upload=0; download=1024; expire=1798761600');
-    expect(sub!.title).toBe('Трафик: 1 КБ, без лимита');
+    expect(sub!.title).toBe('Huayun VPN');
     expect(sub!.page).toMatchObject({
       locale: 'ru',
       name: 'Huayun VPN',
@@ -289,7 +289,7 @@ describe('SubscriptionService', () => {
     expect(limited!.userInfo).toBe(
       `upload=0; download=${Math.round(1.5 * GIB)}; total=${100 * GIB}; expire=1798761600`,
     );
-    expect(limited!.title).toBe('Traffic: 1.5 GB of 100 GB');
+    expect(limited!.title).toBe('Huayun VPN');
     expect(limited!.page.heading).toBe('Subscription');
     expect(limited!.page.traffic).toBe('1.5 GB of 100 GB');
     expect((limited!.body as { remarks: string }[])[0].remarks).toBe('🇳🇱 Netherlands');
