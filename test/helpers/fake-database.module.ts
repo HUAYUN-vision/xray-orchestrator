@@ -40,6 +40,8 @@ const empty = () => Promise.resolve([]);
         findOwned: none,
         findByUser: empty,
         findExpired: empty,
+        findDueExpiryWarnings: empty,
+        claimExpiryWarnings: empty,
         findLiveIds: empty,
         findDeadIds: empty,
         findById: none,

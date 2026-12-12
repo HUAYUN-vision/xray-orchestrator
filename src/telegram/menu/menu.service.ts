@@ -14,6 +14,11 @@ import {
 import { I18nService } from '../../i18n/i18n.service';
 import { ScreensService } from './screens.service';
 import type { ExpiredKey } from '../../modules/keys/key-sync.service';
+import {
+  EXPIRY_WARN_24H,
+  type ExpiryWarnHours,
+  type ExpiryWarning,
+} from '../../database/repositories/user-keys.repository';
 import type {
   Balances,
   HomeState,
@@ -141,6 +146,29 @@ export class MenuService {
       [{ text: `⬅️ ${t('w-back')}`, callback_data: 'h' }],
     );
     return { text: lines.join('\n'), reply_markup: { inline_keyboard: rows } };
+  }
+
+  /**
+   * Message sent while these keys are still inside the 24h or 12h window (D59).
+   * Buttons are the same shape as the subscription list. Back opens that list.
+   */
+  expirySoonNotice(locale: Locale, hours: ExpiryWarnHours, keys: ExpiryWarning[]): MenuView {
+    const t: T = (id, args) => this.i18n.t(locale, id, args);
+    const rows: Row[] = keys.map((key) => {
+      const row: HomeState['k'][number] = [
+        key.id,
+        Math.floor(key.expiresAt.getTime() / 1000),
+        1,
+        key.trafficUsed,
+        key.trafficLimit,
+      ];
+      return [{ text: keyButton(t, locale, this.i18n, row), callback_data: `k:${key.id}` }];
+    });
+    rows.push([{ text: `⬅️ ${t('w-back')}`, callback_data: SUBSCRIPTIONS_SCREEN }]);
+    return {
+      text: t(hours === EXPIRY_WARN_24H ? 'key-expiry-soon-24' : 'key-expiry-soon-12'),
+      reply_markup: { inline_keyboard: rows },
+    };
   }
 
   /** Message sent when the hourly job marks this key expired (D56). */

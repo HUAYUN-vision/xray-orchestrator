@@ -66,6 +66,12 @@ describe('direct-domains', () => {
     expect(covered('api.xiaojukeji.com')).toBe(true);
     expect(covered('api.udache.com')).toBe(true);
     expect(covered('api.didi.cn')).toBe(true);
+
+    // Ele.me / 饿了么 CDN — not a subdomain of ele.me
+    expect(covered('es.elemecdn.com')).toBe(true);
+    expect(covered('delivery.elemecdn.com')).toBe(true);
+    expect(covered('cube.elemecdn.com')).toBe(true);
+    expect(CN_DIRECT_DOMAINS).toContain('elemecdn.com');
   });
 
   it('sends popular logged-in RU and CN services direct', () => {

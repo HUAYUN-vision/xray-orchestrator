@@ -2,7 +2,13 @@ import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { ServerWithKey } from '../../database/repositories/servers.repository';
 import { ServersRepository } from '../../database/repositories/servers.repository';
-import { UserKeysRepository } from '../../database/repositories/user-keys.repository';
+import {
+  EXPIRY_WARN_12H,
+  EXPIRY_WARN_24H,
+  type ExpiryWarnHours,
+  type ExpiryWarning,
+  UserKeysRepository,
+} from '../../database/repositories/user-keys.repository';
 import { XrayService } from '../xray/xray.service';
 
 const EXPIRE_BATCH = 100;
@@ -27,11 +33,20 @@ export interface ExpiredKey {
 
 type ExpiredListener = (keys: ExpiredKey[]) => Promise<void> | void;
 
+/** Keys this run just marked as due for one "expires soon" reminder (D59). */
+export interface ExpirySoonBatch {
+  hours: ExpiryWarnHours;
+  keys: ExpiryWarning[];
+}
+
+type ExpirySoonListener = (batch: ExpirySoonBatch) => Promise<void> | void;
+
 /**
  * Keeps nodes in line with the database.
  * - expire: every hour, active keys past `expires_at` or over their traffic limit become
  *   `expired` and are removed from nodes. A key renewed after it was listed is checked
- *   again and left on the nodes. Listeners hear only the keys that stayed dead (D56);
+ *   again and left on the nodes. Listeners hear only the keys that stayed dead (D56).
+ *   Before that, the same run reminds owners whose keys are inside the 12h and 24h windows (D59).
  * - sync: every 10 minutes and on start, each enabled node gets missing live keys
  *   (new or returning server, failed purchase step) and loses dead ones (failed removal);
  *   each disabled node loses all our keys (D19).
@@ -43,6 +58,7 @@ export class KeySyncService implements OnApplicationBootstrap {
   private expiring = false;
   private syncing = false;
   private readonly expiredListeners: ExpiredListener[] = [];
+  private readonly soonListeners: ExpirySoonListener[] = [];
 
   constructor(
     private readonly keys: UserKeysRepository,
@@ -62,11 +78,17 @@ export class KeySyncService implements OnApplicationBootstrap {
     this.expiredListeners.push(listener);
   }
 
+  /** Called once per batch of keys just marked for a 12h or 24h reminder (D59). */
+  onExpirySoon(listener: ExpirySoonListener): void {
+    this.soonListeners.push(listener);
+  }
+
   @Cron(CronExpression.EVERY_HOUR, { name: 'keys-expire' })
   async expireKeys(): Promise<number> {
     if (this.expiring) return 0;
     this.expiring = true;
     try {
+      await this.warnExpiring(new Date());
       let total = 0;
       for (;;) {
         const batch = await this.keys.findExpired(new Date(), EXPIRE_BATCH);
@@ -106,6 +128,42 @@ export class KeySyncService implements OnApplicationBootstrap {
       return reports;
     } finally {
       this.syncing = false;
+    }
+  }
+
+  /**
+   * 12h first, then 24h. A key already inside 12h is claimed there, so it does not
+   * also get a late 24h message. A failure here does not skip marking expired keys.
+   */
+  private async warnExpiring(now: Date): Promise<void> {
+    try {
+      for (const hours of [EXPIRY_WARN_12H, EXPIRY_WARN_24H] as const) {
+        for (;;) {
+          const batch = await this.keys.findDueExpiryWarnings(now, hours, EXPIRE_BATCH);
+          if (batch.length === 0) break;
+          const claimed = await this.keys.claimExpiryWarnings(
+            batch.map((key) => key.id),
+            now,
+            hours,
+          );
+          if (claimed.length === 0) break;
+          await this.notifySoon(hours, claimed);
+          if (batch.length < EXPIRE_BATCH) break;
+        }
+      }
+    } catch (err) {
+      this.logger.error(`Expiry reminders failed: ${String(err)}`);
+    }
+  }
+
+  /** One listener failure does not skip the others or the rest of this horizon. */
+  private async notifySoon(hours: ExpiryWarnHours, keys: ExpiryWarning[]): Promise<void> {
+    for (const listener of this.soonListeners) {
+      try {
+        await listener({ hours, keys });
+      } catch (err) {
+        this.logger.warn(`Expiry reminder failed: ${String(err)}`);
+      }
     }
   }
 

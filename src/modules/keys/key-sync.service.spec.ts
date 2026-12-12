@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { ServerWithKey } from '../../database/repositories/servers.repository';
 import { XrayNodeError } from '../xray/xray-node.client';
-import { type ExpiredKey, KeySyncService } from './key-sync.service';
+import { type ExpiredKey, type ExpirySoonBatch, KeySyncService } from './key-sync.service';
 
 const server = (code: string, enabled = true) =>
   ({ id: code, code, host: `${code}.example.com`, enabled }) as ServerWithKey;
@@ -25,6 +25,8 @@ describe('KeySyncService', () => {
   beforeEach(() => {
     keys = {
       findExpired: jest.fn().mockResolvedValue([]),
+      findDueExpiryWarnings: jest.fn().mockResolvedValue([]),
+      claimExpiryWarnings: jest.fn().mockResolvedValue([]),
       markExpired: jest.fn((ids: string[]) => Promise.resolve(ids)),
       findLiveIds: jest.fn().mockResolvedValue([]),
       findDeadIds: jest.fn().mockResolvedValue([]),
@@ -125,6 +127,64 @@ describe('KeySyncService', () => {
           },
         ],
       ]);
+    });
+
+    it('reminds 12h before 24h, and only the keys the claim kept', async () => {
+      const heard: ExpirySoonBatch[] = [];
+      service.onExpirySoon((batch) => {
+        heard.push(batch);
+      });
+      const soon = {
+        id: A,
+        userId: 'user-a',
+        expiresAt: new Date('2026-12-11T00:00:00Z'),
+        trafficUsed: 0,
+        trafficLimit: null,
+      };
+      const extended = {
+        id: B,
+        userId: 'user-b',
+        expiresAt: soon.expiresAt,
+        trafficUsed: 0,
+        trafficLimit: null,
+      };
+      keys.findDueExpiryWarnings.mockImplementation((_now: Date, hours: number) =>
+        Promise.resolve(hours === 12 ? [soon, extended] : []),
+      );
+      keys.claimExpiryWarnings.mockResolvedValueOnce([soon]);
+
+      await expect(service.expireKeys()).resolves.toBe(0);
+
+      expect(
+        keys.findDueExpiryWarnings.mock.calls.map((call: readonly unknown[]) => {
+          if (typeof call[1] !== 'number') throw new Error('hours');
+          return call[1];
+        }),
+      ).toEqual([12, 24]);
+      expect(keys.claimExpiryWarnings).toHaveBeenCalledWith([A, B], expect.any(Date), 12);
+      expect(heard).toEqual([{ hours: 12, keys: [soon] }]);
+      expect(keys.findDueExpiryWarnings.mock.invocationCallOrder[0]).toBeLessThan(
+        keys.findExpired.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('still expires keys when the reminder throws', async () => {
+      service.onExpirySoon(() => {
+        throw new Error('telegram down');
+      });
+      const soon = {
+        id: A,
+        userId: 'user-a',
+        expiresAt: new Date(0),
+        trafficUsed: 0,
+        trafficLimit: null,
+      };
+      keys.findDueExpiryWarnings.mockResolvedValueOnce([soon]);
+      keys.claimExpiryWarnings.mockResolvedValueOnce([soon]);
+      keys.findExpired.mockResolvedValueOnce([{ id: B }]);
+
+      await expect(service.expireKeys()).resolves.toBe(1);
+      expect(xray.removeClients).toHaveBeenCalled();
     });
 
     it('still removes keys when the expiry notice throws', async () => {

@@ -106,6 +106,10 @@ key-traffic = Traffic: { $traffic }
 # Message when the hourly job expires a key (D56)
 key-expired-notice = This key has expired
 
+# Reminder while the key is still inside the 24h or 12h window (D59)
+key-expiry-soon-24 = This key expires within 24 hours. Renew it.
+key-expiry-soon-12 = This key expires within 12 hours. Renew it.
+
 # Subscription link (a regular message)
 sub-link = Subscription link for your key. Add it to Hiddify, v2rayN, v2rayNG, Streisand or FoXray:
 sub-copy = 📋 Copy link

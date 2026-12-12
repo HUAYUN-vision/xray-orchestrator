@@ -61,6 +61,22 @@ export interface StoredKeyTerms {
   expiresAt: Date;
   trafficLimit: number | null;
   trafficUsed: number;
+  /** `null`, 24, or 12. Restored with the rest of the term (D59). */
+  expiryWarn: number | null;
+}
+
+/** Reminder sent while the key is still live (D59). */
+export const EXPIRY_WARN_24H = 24;
+export const EXPIRY_WARN_12H = 12;
+export type ExpiryWarnHours = typeof EXPIRY_WARN_24H | typeof EXPIRY_WARN_12H;
+
+/** A key just marked reminded. Values are from the `UPDATE … RETURNING` row. */
+export interface ExpiryWarning {
+  id: string;
+  userId: string;
+  expiresAt: Date;
+  trafficUsed: number;
+  trafficLimit: number | null;
 }
 
 @Injectable()
@@ -197,6 +213,7 @@ export class UserKeysRepository {
         expiresAt: key.expiresAt,
         trafficLimit: key.trafficLimit,
         trafficUsed: key.trafficUsed,
+        expiryWarn: key.expiryWarn,
       };
       const traffic = renewedTraffic(
         {
@@ -212,6 +229,7 @@ export class UserKeysRepository {
       key.expiresAt = renewedExpiresAt(key.expiresAt, next.durationDays, now);
       key.trafficLimit = traffic.trafficLimit;
       key.trafficUsed = traffic.trafficUsed;
+      key.expiryWarn = null;
       await manager.save(key);
       return { key, payment: tx, previous, wasLive };
     });
@@ -285,6 +303,52 @@ export class UserKeysRepository {
       }
       return true;
     });
+  }
+
+  /**
+   * Live keys due for one "expires soon" reminder (D59).
+   * 24h: `(now + 12h, now + 24h]` and `expiry_warn` is null.
+   * 12h: `(now, now + 12h]` and `expiry_warn` is null or 24.
+   * A traffic-exhausted key is left to `findExpired`. Oldest expiry first.
+   */
+  findDueExpiryWarnings(now: Date, hours: ExpiryWarnHours, limit: number): Promise<UserKey[]> {
+    const window = expiryWarnFilter(hours, now, 'k');
+    return this.repo
+      .createQueryBuilder('k')
+      .where('k.status = :active', { active: UserKeyStatus.Active })
+      .andWhere('k.expires_at > :after AND k.expires_at <= :until')
+      .andWhere(window.warn)
+      .andWhere('(k.traffic_limit IS NULL OR k.traffic_used < k.traffic_limit)')
+      .setParameters(window.params)
+      .orderBy('k.expiresAt', 'ASC')
+      .take(limit)
+      .getMany();
+  }
+
+  /**
+   * Stores the reminder for keys that are still inside the same window.
+   * A key renewed after `findDueExpiryWarnings` does not match and is not returned.
+   */
+  async claimExpiryWarnings(
+    ids: string[],
+    now: Date,
+    hours: ExpiryWarnHours,
+  ): Promise<ExpiryWarning[]> {
+    if (ids.length === 0) return [];
+    const window = expiryWarnFilter(hours, now, '');
+    const result = await this.repo
+      .createQueryBuilder()
+      .update()
+      .set({ expiryWarn: hours })
+      .where({ id: In(ids), status: UserKeyStatus.Active })
+      .andWhere('deleted_at IS NULL')
+      .andWhere('expires_at > :after AND expires_at <= :until')
+      .andWhere(window.warn)
+      .andWhere('(traffic_limit IS NULL OR traffic_used < traffic_limit)')
+      .setParameters(window.params)
+      .returning(['id', 'userId', 'expiresAt', 'trafficUsed', 'trafficLimit'])
+      .execute();
+    return (result.raw as RawExpiryWarning[]).map(toExpiryWarning);
   }
 
   /**
@@ -372,4 +436,43 @@ export class UserKeysRepository {
       .getRawMany<{ id: string }>();
     return rows.map((r) => r.id);
   }
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+interface RawExpiryWarning {
+  id: string;
+  user_id: string;
+  expires_at: Date | string;
+  traffic_used: string | number | null;
+  traffic_limit: string | number | null;
+}
+
+/** `(after, until]` plus the `expiry_warn` predicate for this horizon. 24h starts where 12h ends. */
+function expiryWarnFilter(
+  hours: ExpiryWarnHours,
+  now: Date,
+  alias: string,
+): { warn: string; params: Record<string, Date | number> } {
+  const col = (name: string) => (alias === '' ? name : `${alias}.${name}`);
+  const params: Record<string, Date | number> = {
+    after: new Date(now.getTime() + (hours === EXPIRY_WARN_24H ? 12 : 0) * HOUR_MS),
+    until: new Date(now.getTime() + hours * HOUR_MS),
+  };
+  const warn =
+    hours === EXPIRY_WARN_24H
+      ? `${col('expiry_warn')} IS NULL`
+      : `(${col('expiry_warn')} IS NULL OR ${col('expiry_warn')} = :warned24)`;
+  if (hours === EXPIRY_WARN_12H) params.warned24 = EXPIRY_WARN_24H;
+  return { warn, params };
+}
+
+function toExpiryWarning(row: RawExpiryWarning): ExpiryWarning {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    expiresAt: new Date(row.expires_at),
+    trafficUsed: Number(row.traffic_used ?? 0),
+    trafficLimit: row.traffic_limit === null ? null : Number(row.traffic_limit),
+  };
 }

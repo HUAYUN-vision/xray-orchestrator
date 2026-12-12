@@ -42,6 +42,13 @@ export class UserKey {
   @Column({ name: 'expires_at', type: 'timestamptz' })
   expiresAt: Date;
 
+  /**
+   * Last "expires soon" reminder for this term: 24 or 12.
+   * `null` — not reminded yet. Renewal clears it (D59).
+   */
+  @Column({ name: 'expiry_warn', type: 'smallint', nullable: true })
+  expiryWarn: number | null;
+
   /** Copied from the tariff at purchase: later tariff edits don't affect sold keys. */
   @Column({ name: 'traffic_limit', type: 'bigint', nullable: true, transformer: bigintToNumber })
   trafficLimit: number | null;

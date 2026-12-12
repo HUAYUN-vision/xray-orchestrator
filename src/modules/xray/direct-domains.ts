@@ -201,6 +201,7 @@ export const CN_EXTRA_DOMAINS = [
   'dpfile.com',
   'dianping.com',
   'ele.me',
+  'elemecdn.com',
   'xiaohongshu.com',
   'xhscdn.com',
   'vip.com',

@@ -468,6 +468,69 @@ describe('Database (db)', () => {
       const known = await keys.findKnownIds([live.id, past.id, deleted.id, unknown]);
       expect(known.sort()).toEqual([live.id, past.id, deleted.id].sort());
     });
+
+    it('reminds once inside 24h and once inside 12h, and renewal clears the mark', async () => {
+      const now = new Date('2026-12-10T12:00:00.000Z');
+      const hour = 3_600_000;
+      const at = (hours: number) => new Date(now.getTime() + hours * hour);
+      const in24 = newKey(at(24));
+      const mid = newKey(at(18));
+      const edge12 = newKey(at(12));
+      const in12 = newKey(at(1));
+      const far = newKey(new Date(at(24).getTime() + 1));
+      const past = newKey(new Date(now.getTime() - 1000));
+      const drained = newKey(at(20));
+      const removed = newKey(at(20));
+      const repo = dataSource.getRepository(UserKey);
+      for (const key of [in24, mid, edge12, in12, far, past, drained, removed]) {
+        await keys.createPaid(key, null);
+      }
+      await repo.update(drained.id, { trafficLimit: 100, trafficUsed: 100 });
+      await repo.softDelete(removed.id);
+
+      const due12 = await keys.findDueExpiryWarnings(now, 12, 10);
+      expect(due12.map((key) => key.id)).toEqual([in12.id, edge12.id]);
+      const due24 = await keys.findDueExpiryWarnings(now, 24, 10);
+      expect(due24.map((key) => key.id)).toEqual([mid.id, in24.id]);
+
+      const claimed12 = await keys.claimExpiryWarnings(
+        [in12.id, edge12.id, in24.id, drained.id, removed.id, far.id],
+        now,
+        12,
+      );
+      expect(claimed12.map((key) => key.id).sort()).toEqual([edge12.id, in12.id].sort());
+      const claimedIn12 = claimed12.find((key) => key.id === in12.id)!;
+      expect(claimedIn12).toMatchObject({ userId, trafficUsed: 0, trafficLimit: null });
+      expect(claimedIn12.expiresAt.toISOString()).toBe(in12.expiresAt.toISOString());
+      expect((await repo.findOneByOrFail({ id: in12.id })).expiryWarn).toBe(12);
+      expect((await repo.findOneByOrFail({ id: in24.id })).expiryWarn).toBeNull();
+
+      await repo.update(in24.id, { expiresAt: at(48) });
+      expect(await keys.claimExpiryWarnings([in24.id, mid.id], now, 24)).toEqual([
+        expect.objectContaining({ id: mid.id, userId }),
+      ]);
+
+      expect(await keys.findDueExpiryWarnings(now, 12, 10)).toEqual([]);
+      expect(await keys.findDueExpiryWarnings(now, 24, 10)).toEqual([]);
+      expect(await keys.claimExpiryWarnings([in12.id, mid.id], now, 12)).toEqual([]);
+
+      const renewed = await keys.renewPaid(
+        userId,
+        mid.id,
+        { tariffId, durationDays: 30, trafficLimit: null },
+        null,
+      );
+      expect(renewed.previous.expiryWarn).toBe(24);
+      expect(renewed.key.expiryWarn).toBeNull();
+      expect((await repo.findOneByOrFail({ id: mid.id })).expiryWarn).toBeNull();
+
+      expect(
+        await keys.revertRenew(mid.id, renewed.previous, renewed.payment, renewed.key.expiresAt),
+      ).toBe(true);
+      expect((await repo.findOneByOrFail({ id: mid.id })).expiryWarn).toBe(24);
+      expect(await keys.findDueExpiryWarnings(now, 24, 10)).toEqual([]);
+      expect(await keys.findDueExpiryWarnings(now, 12, 10)).toEqual([]);
+    });
   });
 
   describe('ServersRepository', () => {

@@ -156,6 +156,37 @@ describe('MenuService', () => {
     expect(screen.text).toContain('Трафик: 1,5 ГБ из 100 ГБ');
   });
 
+  it('expiry soon notice: the live key buttons and back to the subscription list', () => {
+    const first = new Date(exp * 1000);
+    const second = new Date(first.getTime() + 3_600_000);
+    const v = menu.expirySoonNotice('ru', 24, [
+      {
+        id: K,
+        userId: 'u1',
+        expiresAt: first,
+        trafficUsed: 0,
+        trafficLimit: null,
+      },
+      {
+        id: T,
+        userId: 'u1',
+        expiresAt: second,
+        trafficUsed: 0,
+        trafficLimit: 100,
+      },
+    ]);
+    expect(v.text).toBe(i18n.t('ru', 'key-expiry-soon-24'));
+    expect(
+      menu.expirySoonNotice('ru', 12, [
+        { id: K, userId: 'u1', expiresAt: first, trafficUsed: 0, trafficLimit: null },
+      ]).text,
+    ).toBe(i18n.t('ru', 'key-expiry-soon-12'));
+    expect(buttons(v)[0].text).toContain(`🟢 ${K.slice(0, 8)}`);
+    expect(buttons(v)[0].text).toContain(i18n.t('ru', 'w-until'));
+    expect(buttons(v)[2].text).toBe(`⬅️ ${i18n.t('ru', 'w-back')}`);
+    expect(data(v)).toEqual([`k:${K}`, `k:${T}`, 'subs']);
+  });
+
   it('expired notice: the key button and back to the subscription list', () => {
     const v = menu.expiredNotice('ru', {
       id: K,

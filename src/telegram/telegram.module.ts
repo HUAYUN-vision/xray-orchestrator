@@ -25,6 +25,7 @@ import { TelegramWebhookController } from './telegram-webhook.controller';
 import { MenuService } from './menu/menu.service';
 import { ScreensService } from './menu/screens.service';
 import { KeyExpiredNoticeService } from './key-expired-notice.service';
+import { KeyExpiryWarningService } from './key-expiry-warning.service';
 import { PaymentMessagesService } from './payment-messages.service';
 import { ServerDownAlertService } from './server-down-alert.service';
 import { TelegramService } from './telegram.service';
@@ -79,6 +80,7 @@ import { TelegramService } from './telegram.service';
     TelegramService,
     PaymentMessagesService,
     KeyExpiredNoticeService,
+    KeyExpiryWarningService,
     ServerDownAlertService,
   ],
   exports: [BOT],
