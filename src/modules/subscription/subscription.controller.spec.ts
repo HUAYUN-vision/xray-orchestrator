@@ -76,6 +76,7 @@ describe('SubscriptionController', () => {
     const res = await request(httpServer(app)).get('/api/sub/logo.jpg').expect(200);
     expect(res.headers['content-type']).toMatch(/image\/jpeg/);
     expect(res.headers['cross-origin-resource-policy']).toBe('cross-origin');
+    expect(res.headers['x-robots-tag']).toBeUndefined();
     expect(res.body[0]).toBe(0xff);
     expect(res.body[1]).toBe(0xd8);
     await app.close();
@@ -91,6 +92,7 @@ describe('SubscriptionController', () => {
       .set('Accept', HTML_ACCEPT)
       .expect(200);
     expect(json.headers['content-type']).toMatch(/application\/json/);
+    expect(json.headers['x-robots-tag']).toBe('noindex, noarchive');
     expect(json.headers['profile-title']).toBe(encodeProfileTitle('Huayun VPN'));
     expect(json.headers['subscription-userinfo']).toBe('upload=0; download=1; expire=1');
     expect(json.body).toEqual([{ secret: 'reality-key' }]);
@@ -101,7 +103,9 @@ describe('SubscriptionController', () => {
       .set('Accept', HTML_ACCEPT)
       .expect(200);
     expect(html.headers['content-type']).toMatch(/text\/html/);
+    expect(html.headers['x-robots-tag']).toBe('noindex, noarchive');
     expect(html.headers['content-security-policy']).toContain("style-src 'unsafe-inline'");
+    expect(html.text).toContain('name="robots" content="noindex, noarchive"');
     expect(html.text).toContain('src="logo.jpg"');
     expect(html.text).toContain('og:image');
     expect(html.text).toContain('Подписка');
@@ -118,6 +122,7 @@ describe('SubscriptionController', () => {
       .get(`/api/sub/${VALUE}`)
       .set('User-Agent', 'HiddifyNext/2.5.7')
       .expect(200);
+    expect(hiddify.headers['x-robots-tag']).toBe('noindex, noarchive');
     expect(hiddify.body).toEqual({ secret: 'reality-key' });
 
     await app.close();
@@ -130,7 +135,8 @@ describe('SubscriptionController', () => {
       .get(`/api/sub/${VALUE}`)
       .set('User-Agent', BROWSER)
       .set('Accept', HTML_ACCEPT)
-      .expect(404);
+      .expect(404)
+      .expect('x-robots-tag', 'noindex, noarchive');
     await app.close();
   });
 });

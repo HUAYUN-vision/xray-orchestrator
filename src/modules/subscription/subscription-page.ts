@@ -4,6 +4,12 @@ import type { Locale } from '../../i18n/i18n.constants';
 export const SUBSCRIPTION_PAGE_CSP =
   "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+/**
+ * Search engines must not index a subscription URL (D61).
+ * Link-preview bots ignore this and still build the card from the Open Graph tags.
+ */
+export const SUBSCRIPTION_ROBOTS = 'noindex, noarchive';
+
 /** Text already translated. The renderer does not look strings up. */
 export interface SubscriptionPageContent {
   locale: Locale;
@@ -57,6 +63,7 @@ export function renderSubscriptionPage(page: SubscriptionPage): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#eef1f7">
+<meta name="robots" content="${SUBSCRIPTION_ROBOTS}">
 <title>${name} — ${escapeHtml(page.heading)}</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="${name}">

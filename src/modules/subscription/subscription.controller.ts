@@ -19,7 +19,11 @@ import { encodeProfileTitle } from '../../common/traffic-text';
 import { BOT_PROFILE_LOGO } from '../../telegram/profile/bot-profile';
 import { clientIp } from './client-ip';
 import { wantsSubscriptionPage } from './subscription-audience';
-import { renderSubscriptionPage, SUBSCRIPTION_PAGE_CSP } from './subscription-page';
+import {
+  renderSubscriptionPage,
+  SUBSCRIPTION_PAGE_CSP,
+  SUBSCRIPTION_ROBOTS,
+} from './subscription-page';
 import { detectFormat, SubscriptionService } from './subscription.service';
 
 /**
@@ -58,6 +62,8 @@ export class SubscriptionController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<Record<string, unknown>[] | Record<string, unknown> | string> {
+    // Set before build so a 404 for an unknown key carries the same instruction.
+    res.setHeader('X-Robots-Tag', SUBSCRIPTION_ROBOTS);
     const sub = await this.subscriptions.build(keyId, detectFormat(headerValue(userAgent)));
     if (!sub) throw new NotFoundException();
 

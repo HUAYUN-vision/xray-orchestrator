@@ -36,6 +36,7 @@ describe('renderSubscriptionPage', () => {
     );
     expect(html).toContain('property="og:title" content="Huayun VPN"');
     expect(html).toContain('name="twitter:card" content="summary"');
+    expect(html).toContain('name="robots" content="noindex, noarchive"');
   });
 
   it('escapes text that would break the markup', () => {
