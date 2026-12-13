@@ -330,6 +330,7 @@ describe('syncBotProfile', () => {
         const value = i18n.t(locale, key).trim();
         expect(textLength(value)).toBeGreaterThan(0);
         expect(textLength(value)).toBeLessThanOrEqual(max);
+        if (key !== 'bot-name') expect(value).toContain('@huayun_support');
       }
     }
   });

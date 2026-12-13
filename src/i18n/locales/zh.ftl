@@ -22,7 +22,7 @@ language-unknown = 未知语言「{ $code }」。可用：{ $codes }。
 # bot-about — 资料里的「关于」和链接预览，最多 120 个字符。
 # bot-description — 空聊天里「开始」按钮之前的文字，最多 512 个字符。
 bot-name = Huayun VPN
-bot-about = 银行和网站直连，其余走 VPN。一份订阅不限设备。可用 ₽、¥、加密货币或 Stars 支付。
+bot-about = 银行和网站直连，其余走 VPN。一份订阅不限设备。可用 ₽、¥、加密货币或 Stars 支付。支持：@huayun_support
 bot-description =
     Huayun VPN 会识别你从哪个国家连接，并自动调整。
 
@@ -32,7 +32,7 @@ bot-description =
 
     支付方式随意：人民币、卢布、加密货币或 Telegram Stars。
 
-    联系支持，会有真人回复，不是机器人。
+    支持：@huayun_support，会有真人回复，不是机器人。
 
     点击「开始」，即可获得密钥。
 
@@ -261,6 +261,7 @@ admin-geo-none = 无
 admin-geo-row = { $country } <code>{ $ip }</code> — { $seen }
 
 # 按钮菜单（D21）
+menu-support = 支持
 menu-language = 语言
 menu-language-title = 选择语言
 menu-subs = 我的订阅

@@ -39,6 +39,8 @@ export const LANGUAGE_SCREEN = 'g';
 export const LANGUAGE_PREFIX = 'g:';
 /** Callback data of the subscription list. */
 export const SUBSCRIPTIONS_SCREEN = 'subs';
+/** Opens the support account named in the profile header. */
+export const SUPPORT_URL = 'https://t.me/huayun_support';
 /** Callback data of "custom amount": `a:<currency>` or `a:usdt:<network>`. */
 export const CUSTOM_AMOUNT_PREFIX = 'a:';
 
@@ -239,6 +241,7 @@ export class MenuService {
     const rows: Row[] = [[{ text: `🔑 ${t('menu-subs')}`, callback_data: SUBSCRIPTIONS_SCREEN }]];
     if (s.f) rows.push([{ text: `💳 ${t('w-topup')}`, callback_data: 'd' }]);
     rows.push([{ text: `📲 ${t('menu-apps')}`, callback_data: 'app' }]);
+    rows.push([{ text: `💬 ${t('menu-support')}`, url: SUPPORT_URL }]);
     rows.push([{ text: `🌐 ${t('menu-language')}`, callback_data: LANGUAGE_SCREEN }]);
     return { lines, rows };
   }

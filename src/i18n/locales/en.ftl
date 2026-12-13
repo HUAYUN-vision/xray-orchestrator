@@ -22,7 +22,7 @@ language-unknown = Unknown language "{ $code }". Available: { $codes }.
 # bot-about — profile “About” and the link preview, up to 120 characters.
 # bot-description — text in an empty chat before the Start button, up to 512 characters.
 bot-name = Huayun VPN
-bot-about = Your banks and sites go direct, the rest uses the VPN. Unlimited devices on one plan. Pay in ₽, ¥, crypto or Stars.
+bot-about = Banks and sites go direct, the rest uses the VPN. Unlimited devices. Pay in ₽, ¥, crypto or Stars. @huayun_support
 bot-description =
     Huayun VPN notices the country you connect from and adapts on its own.
 
@@ -32,7 +32,7 @@ bot-description =
 
     Pay however you like: yuan, rubles, crypto or Telegram Stars.
 
-    Write to support and a real person answers, not a bot.
+    Support: @huayun_support — a real person answers, not a bot.
 
     Press Start and get your key.
 
@@ -261,6 +261,7 @@ admin-geo-none = none
 admin-geo-row = { $country } <code>{ $ip }</code> — { $seen }
 
 # Button menu (D21)
+menu-support = Support
 menu-language = Language
 menu-language-title = Choose a language
 menu-subs = My subscriptions

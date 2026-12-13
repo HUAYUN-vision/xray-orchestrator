@@ -36,14 +36,15 @@ describe('MenuService', () => {
     expect(v.text).toContain('150.00 ₽ · 0.00 ¥ · 2.41 $');
     expect(v.text).not.toContain('11111111');
     expect(buttons(v)[0].text).toBe('🔑 Мои подписки');
-    expect(data(v)).toEqual(['subs', 'd', 'app', 'g']);
+    expect(data(v)).toEqual(['subs', 'd', 'app', null, 'g']);
+    expect(buttons(v)[3]).toEqual({ text: '💬 Поддержка', url: 'https://t.me/huayun_support' });
   });
 
   it('home without top-up has no top-up button; a message goes on top', async () => {
     const v = await view({ s: 'h', n: 1, b, k: [], m: 'err' });
     expect(v.text.startsWith('⚠️ ')).toBe(true);
     expect(v.text).not.toContain(i18n.t('ru', 'w-no-keys'));
-    expect(data(v)).toEqual(['subs', 'app', 'g']);
+    expect(data(v)).toEqual(['subs', 'app', null, 'g']);
   });
 
   it('subscriptions: every key, then buy', () => {
@@ -216,7 +217,7 @@ describe('MenuService', () => {
 
   it('home does not offer a trial', async () => {
     const v = await view({ s: 'h', n: 1, b, k: [], trial: 3 });
-    expect(data(v)).toEqual(['subs', 'app', 'g']);
+    expect(data(v)).toEqual(['subs', 'app', null, 'g']);
     expect(v.text.toLowerCase()).not.toContain('пробн');
     expect(
       buttons(v)
