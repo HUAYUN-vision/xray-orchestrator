@@ -5,6 +5,7 @@ import { AppConfigService } from './config/app-config.service';
 /** Shared app setup — used by main.ts and e2e tests. */
 export function setupApp(app: INestApplication): void {
   const config = app.get(AppConfigService);
+
   app.use(helmet());
   app.enableCors({ origin: config.get('CORS_ORIGIN') });
   app.setGlobalPrefix(config.get('GLOBAL_PREFIX'), { exclude: ['health', 'health/{*path}'] });
