@@ -1,3 +1,4 @@
+import { DIRECT_COUNTRY_CIDRS } from './direct-cidrs';
 import {
   ALL_DIRECT_DOMAINS,
   asXrayDomains,
@@ -34,6 +35,17 @@ const ALIDNS = '223.5.5.5';
 
 export const DIRECT_DNS_IPS = [YANDEX_DNS, ALIDNS];
 
+/**
+ * Addresses that skip the proxy: the two direct resolvers, private ranges, and
+ * the Russia / mainland-China prefix snapshot. One array so every server config
+ * shares it.
+ */
+export const DIRECT_IP_CIDRS: readonly string[] = [
+  ...DIRECT_DNS_IPS,
+  ...PRIVATE_CIDRS,
+  ...DIRECT_COUNTRY_CIDRS,
+];
+
 export interface ClientConfigInput {
   clientId: string;
   host: string;
@@ -51,11 +63,15 @@ export interface ClientConfigInput {
  * Not by Hiddify: it runs sing-box, see singbox-client-config.ts.
  *
  * Routing uses `domain:ru` / `domain:cn` (the whole zone) plus a short extra list for
- * services on other suffixes. No `geosite:` / `geoip:`: Happ on iOS has a 50 MB tunnel
- * limit and cannot load those dat files.
+ * services on other suffixes, then the inlined Russia and mainland-China prefixes.
+ * No `geosite:` / `geoip:`: Happ on iOS has a 50 MB tunnel limit and cannot load
+ * those dat files.
  *
- * `domainStrategy` is `AsIs`: sniffing already supplies the name, and there is no
- * country-IP rule that would need a lookup.
+ * `domainStrategy` is `IPOnDemand`. A domain rule matches the name and does not
+ * resolve. An IP rule resolves a name that missed the domain list, then matches
+ * the prefix snapshot. `IPIfNonMatch` would not: the final `network` rule matches
+ * first, so the lookup never runs. `AsIs` would leave a named connection on the
+ * proxy even when its address is in Russia or mainland China.
  */
 function hostsIn(extra: readonly VisitedDirectHost[], country: 'RU' | 'CN'): string[] {
   return extra.filter((row) => row.country === country).map((row) => row.host);
@@ -138,10 +154,10 @@ export function buildXrayClientConfig(input: ClientConfigInput): Record<string, 
       { tag: 'block', protocol: 'blackhole' },
     ],
     routing: {
-      domainStrategy: 'AsIs',
+      domainStrategy: 'IPOnDemand',
       rules: [
         { type: 'field', domain: directDomains, outboundTag: 'direct' },
-        { type: 'field', ip: [...DIRECT_DNS_IPS, ...PRIVATE_CIDRS], outboundTag: 'direct' },
+        { type: 'field', ip: DIRECT_IP_CIDRS, outboundTag: 'direct' },
         { type: 'field', network: 'tcp,udp', outboundTag: 'proxy' },
       ],
     },

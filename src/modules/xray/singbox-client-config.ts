@@ -1,3 +1,4 @@
+import { DIRECT_COUNTRY_CIDRS } from './direct-cidrs';
 import { ALL_DIRECT_DOMAINS, asSingboxSuffixes, type VisitedDirectHost } from './direct-domains';
 import { PRIVATE_CIDRS } from './xray-client-config';
 import type { RealityParams } from './xray.service';
@@ -18,12 +19,16 @@ export interface SingboxConfigInput {
 
 export const SINGBOX_DIRECT_SUFFIXES = asSingboxSuffixes(ALL_DIRECT_DOMAINS);
 
+/** Private ranges plus the Russia / mainland-China prefix snapshot. CIDR only. */
+export const SINGBOX_DIRECT_CIDRS: readonly string[] = [...PRIVATE_CIDRS, ...DIRECT_COUNTRY_CIDRS];
+
 /**
  * sing-box client config for Hiddify (it runs sing-box and rejects xray-json).
  * One config with all servers: a selector with automatic choice by latency (urltest).
- * Russian and Chinese sites go direct via ccTLD suffixes and a short extra list;
- * private networks are inlined. No remote rule-sets: geosite-cn / geoip-cn exceed
- * the memory budget of mobile tun devices the same way Xray dat files do in Happ.
+ * Russian and Chinese sites go direct via ccTLD suffixes and a short extra list.
+ * Private networks and the Russia / mainland-China prefix snapshot are inlined.
+ * No remote rule-sets: geosite-cn / geoip-cn exceed the memory budget of mobile
+ * tun devices the same way Xray dat files do in Happ.
  * No inbounds/dns: Hiddify builds them from its own settings (TUN/proxy mode, DNS).
  * Route rules use the `outbound` field, not `action`: older sing-box cores in Hiddify understand it.
  */
@@ -64,7 +69,7 @@ export function buildSingboxClientConfig(input: SingboxConfigInput): Record<stri
     ],
     route: {
       rules: [
-        { ip_cidr: PRIVATE_CIDRS, outbound: 'direct' },
+        { ip_cidr: SINGBOX_DIRECT_CIDRS, outbound: 'direct' },
         { domain_suffix: directSuffixes, outbound: 'direct' },
       ],
       final: 'proxy',

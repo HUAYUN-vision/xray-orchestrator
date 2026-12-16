@@ -10,10 +10,9 @@ import type { UsersRepository } from '../../database/repositories/users.reposito
 import { I18nService } from '../../i18n/i18n.service';
 import { XrayService } from '../xray/xray.service';
 import { VISITED_DIRECT_CACHE_MS } from '../xray/direct-domains';
-import { SINGBOX_DIRECT_SUFFIXES } from '../xray/singbox-client-config';
+import { SINGBOX_DIRECT_CIDRS, SINGBOX_DIRECT_SUFFIXES } from '../xray/singbox-client-config';
 import {
-  DIRECT_DNS_IPS,
-  PRIVATE_CIDRS,
+  DIRECT_IP_CIDRS,
   XRAY_CN_DNS_DOMAINS,
   XRAY_DIRECT_DOMAINS,
   XRAY_RU_DNS_DOMAINS,
@@ -79,10 +78,10 @@ describe('SubscriptionService', () => {
       domainStrategy: string;
       rules: Record<string, unknown>[];
     };
-    expect(routing.domainStrategy).toBe('AsIs');
+    expect(routing.domainStrategy).toBe('IPOnDemand');
     expect(routing.rules[0]).toMatchObject({ domain: XRAY_DIRECT_DOMAINS, outboundTag: 'direct' });
     expect(routing.rules[1]).toMatchObject({
-      ip: [...DIRECT_DNS_IPS, ...PRIVATE_CIDRS],
+      ip: DIRECT_IP_CIDRS,
       outboundTag: 'direct',
     });
     expect(routing.rules.at(-1)).toMatchObject({ network: 'tcp,udp', outboundTag: 'proxy' });
@@ -251,7 +250,10 @@ describe('SubscriptionService', () => {
       },
     });
     expect(JSON.stringify(config)).not.toMatch(/geosite|geoip|rule_set/);
-    expect(config.route.rules[0]).toMatchObject({ ip_cidr: PRIVATE_CIDRS, outbound: 'direct' });
+    expect(config.route.rules[0]).toMatchObject({
+      ip_cidr: SINGBOX_DIRECT_CIDRS,
+      outbound: 'direct',
+    });
     expect(config.route.rules[1]).toMatchObject({
       domain_suffix: SINGBOX_DIRECT_SUFFIXES,
       outbound: 'direct',

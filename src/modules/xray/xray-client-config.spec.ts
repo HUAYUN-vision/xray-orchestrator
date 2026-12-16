@@ -1,7 +1,6 @@
 import {
   buildXrayClientConfig,
-  DIRECT_DNS_IPS,
-  PRIVATE_CIDRS,
+  DIRECT_IP_CIDRS,
   XRAY_CN_DNS_DOMAINS,
   XRAY_DIRECT_DOMAINS,
   XRAY_RU_DNS_DOMAINS,
@@ -26,13 +25,13 @@ describe('buildXrayClientConfig', () => {
       domainStrategy: string;
       rules: Record<string, unknown>[];
     };
-    expect(routing.domainStrategy).toBe('AsIs');
+    expect(routing.domainStrategy).toBe('IPOnDemand');
     expect(routing.rules[0]).toMatchObject({
       domain: XRAY_DIRECT_DOMAINS,
       outboundTag: 'direct',
     });
     expect(routing.rules[1]).toMatchObject({
-      ip: [...DIRECT_DNS_IPS, ...PRIVATE_CIDRS],
+      ip: DIRECT_IP_CIDRS,
       outboundTag: 'direct',
     });
     expect(routing.rules.at(-1)).toMatchObject({ network: 'tcp,udp', outboundTag: 'proxy' });
