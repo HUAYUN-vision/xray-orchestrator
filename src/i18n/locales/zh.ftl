@@ -124,7 +124,7 @@ sub-page-servers-empty = 至少有一台服务器可达时，这里会显示服�
 sub-page-hint = 在 Happ、v2rayNG、v2rayN、Streisand、Hiddify 或 FoXray 中打开此链接。本页显示到期时间、流量和服务器。
 sub-page-description = { $traffic }。{ $expiresLabel }：{ $expires }
 
-topup-description = VPN 余额充值
+topup-description = IT-уроки · Консультация
 topup-link = { $amount } 的账单。点击按钮支付。付款后余额会自动到账。
 topup-pay = 💳 支付
 topup-qr = { $amount } 的账单。请在微信中扫描二维码（或保存图片，再用微信「扫一扫」打开）。付款后余额会自动到账。

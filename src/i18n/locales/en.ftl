@@ -124,7 +124,7 @@ sub-page-servers-empty = Servers will appear once one is reachable
 sub-page-hint = Open this link in Happ, v2rayNG, v2rayN, Streisand, Hiddify or FoXray. This page shows the expiry, traffic and servers.
 sub-page-description = { $traffic }. { $expiresLabel }: { $expires }
 
-topup-description = VPN balance top-up
+topup-description = IT-уроки · Консультация
 topup-link = Invoice for { $amount }. Tap the button to pay. The balance is topped up automatically after payment.
 topup-pay = 💳 Pay
 topup-qr = Invoice for { $amount }. Scan the QR code in WeChat (or save the picture and open it via "Scan" in WeChat). The balance is topped up automatically after payment.

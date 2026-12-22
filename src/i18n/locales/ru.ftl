@@ -124,7 +124,7 @@ sub-page-servers-empty = Серверы появятся, когда хотя б
 sub-page-hint = Откройте эту ссылку в Happ, v2rayNG, v2rayN, Streisand, Hiddify или FoXray. Здесь видны срок, трафик и серверы.
 sub-page-description = { $traffic }. { $expiresLabel }: { $expires }
 
-topup-description = Пополнение баланса VPN
+topup-description = IT-уроки · Консультация
 topup-link = Счёт на { $amount }. Нажмите кнопку, чтобы оплатить. Баланс пополнится сам после оплаты.
 topup-pay = 💳 Оплатить
 topup-qr = Счёт на { $amount }. Отсканируйте QR-код в WeChat (или сохраните картинку и откройте её через «Сканировать» в WeChat). Баланс пополнится сам после оплаты.
