@@ -64,6 +64,21 @@ describe('SubscriptionService', () => {
     );
   });
 
+  it('shares one direct profile across all Happ servers', async () => {
+    const lines = ((await service.build(KEY_ID, 'happ'))!.body as string).split('\n');
+    expect(lines).toHaveLength(3);
+    const prefix = 'happ://routing/onadd/';
+    expect(lines[0].startsWith(prefix)).toBe(true);
+    const profile = JSON.parse(Buffer.from(lines[0].slice(prefix.length), 'base64').toString()) as {
+      DirectIp: string[];
+      DirectSites: string[];
+    };
+    expect(profile.DirectIp).toEqual(DIRECT_IP_CIDRS);
+    expect(profile.DirectSites).toEqual(expect.arrayContaining(XRAY_DIRECT_DOMAINS));
+    for (const link of lines.slice(1))
+      expect(link.startsWith('vless://' + KEY_ID + '@')).toBe(true);
+  });
+
   it('returns null for an unknown or inactive key', async () => {
     findActive.mockResolvedValue(null);
     await expect(service.build(KEY_ID)).resolves.toBeNull();
@@ -308,7 +323,7 @@ describe('detectFormat', () => {
     ['HiddifyNext/2.5.7 (android) like ClashMeta v2ray sing-box', 'singbox'],
     ['Hiddify/1.0', 'singbox'],
     ['v2rayNG/1.9.16', 'xray'],
-    ['Happ/1.0', 'xray'],
+    ['Happ/1.0', 'happ'],
     [undefined, 'xray'],
   ])('%p → %p', (ua, format) => {
     expect(detectFormat(ua)).toBe(format);

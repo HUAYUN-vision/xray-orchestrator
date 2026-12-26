@@ -43,7 +43,12 @@ describe('SubscriptionController', () => {
     build.mockReset();
     build.mockImplementation((_id: string, format: string) =>
       Promise.resolve({
-        body: format === 'singbox' ? { secret: 'reality-key' } : [{ secret: 'reality-key' }],
+        body:
+          format === 'happ'
+            ? 'happ://routing/onadd/test'
+            : format === 'singbox'
+              ? { secret: 'reality-key' }
+              : [{ secret: 'reality-key' }],
         userInfo: 'upload=0; download=1; expire=1',
         title: 'Huayun VPN',
         page,
@@ -82,7 +87,7 @@ describe('SubscriptionController', () => {
     await app.close();
   });
 
-  it('gives a VPN app JSON and keeps the config out of the browser page', async () => {
+  it('gives Happ links and keeps the config out of the browser page', async () => {
     const app = await http();
     const server = httpServer(app);
 
@@ -91,11 +96,12 @@ describe('SubscriptionController', () => {
       .set('User-Agent', 'Happ/2.14.1/ios')
       .set('Accept', HTML_ACCEPT)
       .expect(200);
-    expect(json.headers['content-type']).toMatch(/application\/json/);
+    expect(json.headers['content-type']).toMatch(/text\/plain/);
     expect(json.headers['x-robots-tag']).toBe('noindex, noarchive');
+    expect(json.headers.vary).toContain('User-Agent, Accept');
     expect(json.headers['profile-title']).toBe(encodeProfileTitle('Huayun VPN'));
     expect(json.headers['subscription-userinfo']).toBe('upload=0; download=1; expire=1');
-    expect(json.body).toEqual([{ secret: 'reality-key' }]);
+    expect(json.text).toBe('happ://routing/onadd/test');
 
     const html = await request(server)
       .get(`/api/sub/${VALUE}`)

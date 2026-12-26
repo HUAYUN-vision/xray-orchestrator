@@ -9,29 +9,35 @@ import { UsersRepository } from '../../database/repositories/users.repository';
 import type { Locale } from '../../i18n/i18n.constants';
 import { I18nService } from '../../i18n/i18n.service';
 import {
+  asXrayDomains,
   pickVisitedDirectHosts,
   VISITED_DIRECT_CACHE_MS,
   type VisitedDirectHost,
 } from '../xray/direct-domains';
 import { buildSingboxClientConfig, type SingboxServer } from '../xray/singbox-client-config';
-import { buildXrayClientConfig } from '../xray/xray-client-config';
-import { XrayService } from '../xray/xray.service';
+import {
+  buildXrayClientConfig,
+  DIRECT_IP_CIDRS,
+  XRAY_DIRECT_DOMAINS,
+} from '../xray/xray-client-config';
+import { XrayService, formatVlessLink } from '../xray/xray.service';
 import { formatSubscriptionExpiry, type SubscriptionPageContent } from './subscription-page';
 
 /**
- * `xray`: array of Xray configs, one per server (Happ, v2rayN, v2rayNG, Streisand, V2Box).
+ * `xray`: array of Xray configs, one per server (v2rayN, v2rayNG, Streisand, V2Box).
  * `singbox`: one sing-box config with all servers (Hiddify).
  */
-export type SubscriptionFormat = 'xray' | 'singbox';
+export type SubscriptionFormat = 'xray' | 'singbox' | 'happ';
 
 /** Format by the client's User-Agent; anything unknown gets xray-json. */
 export function detectFormat(userAgent: string | undefined): SubscriptionFormat {
+  if (/\bhapp\b/i.test(userAgent ?? '')) return 'happ';
   return /hiddify/i.test(userAgent ?? '') ? 'singbox' : 'xray';
 }
 
 export interface Subscription {
-  /** Response body: `Record[]` for xray, `Record` for singbox. */
-  body: Record<string, unknown>[] | Record<string, unknown>;
+  /** Response body: `Record[]` for xray, `Record` for singbox, link list for Happ. */
+  body: string | Record<string, unknown>[] | Record<string, unknown>;
   /** `subscription-userinfo` header value: traffic and expiry for client apps. */
   userInfo: string;
   /** `profile-title`: VPN name from `bot-name`. Traffic stays in `userInfo` (D57). */
@@ -91,17 +97,19 @@ export class SubscriptionService {
     const locale = this.i18n.resolve(owners[0]?.language ?? undefined);
     const servers = await this.reachableServers(serverRows, locale);
     const body =
-      format === 'singbox'
-        ? buildSingboxClientConfig({ clientId: key.id, servers, extraDirect })
-        : servers.map((s) =>
-            buildXrayClientConfig({
-              clientId: key.id,
-              host: s.host,
-              params: s.params,
-              label: s.label,
-              extraDirect,
-            }),
-          );
+      format === 'happ'
+        ? buildHapp(key.id, servers, extraDirect)
+        : format === 'singbox'
+          ? buildSingboxClientConfig({ clientId: key.id, servers, extraDirect })
+          : servers.map((s) =>
+              buildXrayClientConfig({
+                clientId: key.id,
+                host: s.host,
+                params: s.params,
+                label: s.label,
+                extraDirect,
+              }),
+            );
 
     const userInfo = subscriptionUserInfo(
       key.trafficUsed,
@@ -223,4 +231,34 @@ export class SubscriptionService {
 /** `nl` → `🇳🇱 Нидерланды` in the key owner's language. Not a country code: uppercased, no flag. */
 export function serverLabel(code: string, locale: Locale): string {
   return serverCountryLabel(code, locale);
+}
+
+// Happ imports one active routing profile alongside all server links.
+// Keep the large profile in the body to avoid HTTP header size limits.
+function buildHapp(
+  id: string,
+  servers: SingboxServer[],
+  extra: readonly VisitedDirectHost[],
+): string {
+  if (!servers.length) return '';
+  const profile = {
+    Name: 'Huayun RU CN',
+    GlobalProxy: 'true',
+    DomainStrategy: 'IPOnDemand',
+    DomesticDNSType: 'DoU',
+    DomesticDNSIP: '223.5.5.5',
+    RemoteDNSType: 'DoU',
+    RemoteDNSIP: '8.8.8.8',
+    DirectSites: [...XRAY_DIRECT_DOMAINS, ...asXrayDomains(extra.map((row) => row.host))],
+    DirectIp: DIRECT_IP_CIDRS,
+    ProxySites: [],
+    ProxyIp: [],
+    BlockSites: [],
+    BlockIp: [],
+    FakeDNS: 'false',
+  };
+  const routing = 'happ://routing/onadd/' + Buffer.from(JSON.stringify(profile)).toString('base64');
+  return [routing, ...servers.map((s) => formatVlessLink(s.host, id, s.label, s.params))].join(
+    '\n',
+  );
 }

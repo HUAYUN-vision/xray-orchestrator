@@ -28,7 +28,7 @@ import { detectFormat, SubscriptionService } from './subscription.service';
 
 /**
  * Subscription: GET /{GLOBAL_PREFIX}/sub/{keyId}.
- * VPN apps receive JSON (sing-box for Hiddify, xray-json otherwise).
+ * Happ receives links, other VPN apps receive JSON (sing-box for Hiddify, xray-json otherwise).
  * A browser or a link-preview bot receives an HTML page (D49).
  */
 @ApiExcludeController()
@@ -67,6 +67,7 @@ export class SubscriptionController {
     const sub = await this.subscriptions.build(keyId, detectFormat(headerValue(userAgent)));
     if (!sub) throw new NotFoundException();
 
+    res.vary('User-Agent, Accept');
     await this.remember(keyId, req);
     res.setHeader('Profile-Title', encodeProfileTitle(sub.title));
     res.setHeader('Profile-Update-Interval', '1');
@@ -77,6 +78,7 @@ export class SubscriptionController {
       res.setHeader('Content-Security-Policy', SUBSCRIPTION_PAGE_CSP);
       return renderSubscriptionPage({ ...sub.page, logoUrl: this.subscriptions.logoUrl() });
     }
+    if (typeof sub.body === 'string') res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     return sub.body;
   }
 

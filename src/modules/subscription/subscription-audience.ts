@@ -1,11 +1,11 @@
 /**
  * Who should see the HTML subscription page (D49).
- * VPN apps keep the JSON config. A browser and a link-preview bot get the page.
+ * VPN apps receive their native subscription. A browser and a link-preview bot get the page.
  */
 const PREVIEW_BOT =
   /TelegramBot|Twitterbot|facebookexternalhit|Facebot|WhatsApp|Slackbot|Discordbot|LinkedInBot|vkShare|SkypeUriPreview|Iframely|redditbot|Pinterest/i;
 
-/** Known subscription clients. They always receive JSON, even with a browser-like Accept. */
+/** Known subscription clients. They always receive a subscription, even with a browser-like Accept. */
 const VPN_CLIENT =
   /hiddify|v2ray|happ|streisand|v2box|foxray|incy|clash|sing-?box|shadowrocket|quantumult|\bsurge\b|loon|\bstash\b|neko|karing|throne|prizrak|koala/i;
 

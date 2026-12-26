@@ -163,18 +163,7 @@ export class XrayService {
   async buildVlessLink(node: XrayNode, clientId: string, label: string): Promise<string> {
     assertUuid(clientId);
     const p = await this.getRealityParams(node);
-    const query = new URLSearchParams({
-      encryption: 'none',
-      security: 'reality',
-      sni: p.serverName,
-      fp: 'firefox',
-      pbk: p.publicKey,
-      sid: p.shortId,
-      type: 'tcp',
-      headerType: 'none',
-      flow: 'xtls-rprx-vision',
-    });
-    return `vless://${clientId}@${node.host}:${p.port}?${query.toString()}#${encodeURIComponent(label)}`;
+    return formatVlessLink(node.host, clientId, label, p);
   }
 
   /**
@@ -232,4 +221,24 @@ function isHttpAnswer(err: unknown): boolean {
       err.reason === 'command_failed' ||
       err.reason === 'bad_response')
   );
+}
+
+export function formatVlessLink(
+  host: string,
+  clientId: string,
+  label: string,
+  p: RealityParams,
+): string {
+  const query = new URLSearchParams({
+    encryption: 'none',
+    security: 'reality',
+    sni: p.serverName,
+    fp: 'firefox',
+    pbk: p.publicKey,
+    sid: p.shortId,
+    type: 'tcp',
+    headerType: 'none',
+    flow: 'xtls-rprx-vision',
+  });
+  return `vless://${clientId}@${host}:${p.port}?${query.toString()}#${encodeURIComponent(label)}`;
 }
