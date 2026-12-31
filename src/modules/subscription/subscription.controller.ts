@@ -24,7 +24,7 @@ import {
   SUBSCRIPTION_PAGE_CSP,
   SUBSCRIPTION_ROBOTS,
 } from './subscription-page';
-import { detectFormat, SubscriptionService } from './subscription.service';
+import { detectFormat, type SubscriptionFormat, SubscriptionService } from './subscription.service';
 
 /**
  * Subscription: GET /{GLOBAL_PREFIX}/sub/{keyId}.
@@ -62,17 +62,8 @@ export class SubscriptionController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<Record<string, unknown>[] | Record<string, unknown> | string> {
-    // Set before build so a 404 for an unknown key carries the same instruction.
-    res.setHeader('X-Robots-Tag', SUBSCRIPTION_ROBOTS);
-    const sub = await this.subscriptions.build(keyId, detectFormat(headerValue(userAgent)));
-    if (!sub) throw new NotFoundException();
-
+    const sub = await this.loadSubscription(keyId, detectFormat(headerValue(userAgent)), req, res);
     res.vary('User-Agent, Accept');
-    await this.remember(keyId, req);
-    res.setHeader('Profile-Title', encodeProfileTitle(sub.title));
-    res.setHeader('Profile-Update-Interval', '1');
-    res.setHeader('Subscription-Userinfo', sub.userInfo);
-
     if (wantsSubscriptionPage(userAgent, accept)) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Content-Security-Policy', SUBSCRIPTION_PAGE_CSP);
@@ -80,6 +71,36 @@ export class SubscriptionController {
     }
     if (typeof sub.body === 'string') res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     return sub.body;
+  }
+
+  @Get(':keyId/json')
+  @Header('Cache-Control', 'no-store')
+  async getJson(
+    @Param('keyId', new ParseUUIDPipe({ version: '4' })) keyId: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const sub = await this.loadSubscription(keyId, 'xray', req, res);
+    return sub.body;
+  }
+
+  private async loadSubscription(
+    keyId: string,
+    format: SubscriptionFormat,
+    req: Request,
+    res: Response,
+  ) {
+    // Set before build so a 404 for an unknown key carries the same instruction.
+    res.setHeader('X-Robots-Tag', SUBSCRIPTION_ROBOTS);
+    const sub = await this.subscriptions.build(keyId, format);
+    if (!sub) throw new NotFoundException();
+
+    await this.remember(keyId, req);
+    res.setHeader('Profile-Title', encodeProfileTitle(sub.title));
+    res.setHeader('Profile-Update-Interval', '1');
+    res.setHeader('Subscription-Userinfo', sub.userInfo);
+
+    return sub;
   }
 
   /** A failed note must not stop the client from receiving the subscription. */

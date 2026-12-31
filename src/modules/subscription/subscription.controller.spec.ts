@@ -134,6 +134,25 @@ describe('SubscriptionController', () => {
     await app.close();
   });
 
+  it.each([BROWSER, 'Happ/2.14.1/ios', 'HiddifyNext/2.5.7'])(
+    'serves Xray JSON at the explicit URL for %s',
+    async (agent) => {
+      const app = await http();
+      try {
+        const res = await request(httpServer(app))
+          .get(`/api/sub/${VALUE}/json`)
+          .set('User-Agent', agent)
+          .set('Accept', HTML_ACCEPT)
+          .expect('Content-Type', /application\/json/)
+          .expect(200);
+        expect(build).toHaveBeenCalledWith(VALUE, 'xray');
+        expect(res.body).toEqual([{ secret: 'reality-key' }]);
+      } finally {
+        await app.close();
+      }
+    },
+  );
+
   it('answers 404 for an unknown key in the browser too', async () => {
     build.mockResolvedValue(null);
     const app = await http();
