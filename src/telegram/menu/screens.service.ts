@@ -11,7 +11,7 @@ import { UsersRepository } from '../../database/repositories/users.repository';
 import { KeyPurchaseError, KeyPurchaseService } from '../../modules/keys/key-purchase.service';
 import { RatesUnavailableError } from '../../modules/rates/exchange-rates.service';
 import { SubscriptionService } from '../../modules/subscription/subscription.service';
-import { TopUpService } from '../../modules/payments/top-up.service';
+import { type TopUpCurrency, TopUpService } from '../../modules/payments/top-up.service';
 import type { UsdtNetwork } from '../../modules/payments/usdt-network';
 import type {
   Balances,
@@ -84,6 +84,7 @@ export class ScreensService {
         case 'invoice':
           return await this.topUp(userId);
         case 'topupMethod':
+          if (cmd.method === 'stars') return await this.topUpAmounts(userId, 'xtr');
           if (cmd.method === 'crypto') return await this.topUpChains(userId);
           return await this.topUpAmounts(
             userId,
@@ -134,7 +135,7 @@ export class ScreensService {
   /** Amount buttons for one method. USDT needs a chain. Unknown method → methods. */
   async topUpAmounts(
     userId: string,
-    currency: Currency,
+    currency: TopUpCurrency,
     network?: UsdtNetwork,
     m?: ScreenMessage,
   ): Promise<TopUpState | HomeState> {

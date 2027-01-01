@@ -4,7 +4,7 @@ import { AppConfigService } from '../../config/app-config.service';
 
 import type { UsdtNetwork } from './usdt-network';
 
-export type PaymentProvider = 'yookassa' | 'wechat' | 'usdt';
+export type PaymentProvider = 'yookassa' | 'wechat' | 'usdt' | 'stars';
 
 /** Invoice as payments-service returns it in responses and callbacks. */
 export interface Invoice {

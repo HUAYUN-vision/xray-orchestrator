@@ -1,13 +1,15 @@
+import type { TopUpCurrency } from '../../modules/payments/top-up.service';
 import { Currency } from '../../database/enums';
 
-export const SYMBOL: Record<Currency, string> = {
+export const SYMBOL: Record<TopUpCurrency, string> = {
+  xtr: '⭐',
   [Currency.RUB]: '₽',
   [Currency.CNY]: '¥',
   [Currency.USDT]: '$',
 };
 
 /** `300 ₽`, `10 ¥`, `2.41 $`. */
-export function money(amount: string, currency: Currency): string {
+export function money(amount: string, currency: TopUpCurrency): string {
   return `${amount} ${SYMBOL[currency]}`;
 }
 

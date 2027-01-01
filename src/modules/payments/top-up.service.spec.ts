@@ -8,6 +8,7 @@ const DEP = '0b3f2c1e-8a7d-4c3b-9e2f-1a2b3c4d5e6f';
 const env: Record<string, unknown> = {
   PUBLIC_URL: 'https://bot.test',
   GLOBAL_PREFIX: 'api',
+  TOPUP_PRESETS_XTR: ['100'],
   TOPUP_PRESETS_RUB: ['100', '300'],
   TOPUP_PRESETS_CNY: ['10'],
   TOPUP_PRESETS_USDT: ['5', '10'],
@@ -77,12 +78,41 @@ describe('TopUpService', () => {
 
   it('presets: configured currencies; none when payments are off', () => {
     expect(service.presets()).toEqual([
+      ['xtr', ['100']],
       [Currency.RUB, ['100', '300']],
       [Currency.CNY, ['10']],
       [Currency.USDT, ['5', '10']],
     ]);
     client.enabled = false;
     expect(service.presets()).toEqual([]);
+  });
+
+  it('invoices whole Stars and credits the corresponding USDT deposit', async () => {
+    const meta = { provider: 'stars', stars: '101' };
+    const credit = { currency: Currency.USDT, amount: '1.515', meta };
+    const result = await service.create({ ...req, currency: 'xtr', amount: '101' });
+    expect(result).toMatchObject({ provider: 'stars', currency: 'xtr', amount: '101' });
+    expect(balances.createDeposit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ...credit,
+        meta: expect.objectContaining(meta),
+      }),
+    );
+    expect(client.createInvoice).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: 'stars', amount: 101 }),
+    );
+    balances.findDeposit.mockResolvedValue(deposit(credit));
+    const payment = { provider: 'stars', currency: 'XTR' };
+    for (const amount of [100, 1.515, 101]) {
+      await service.handleCallback({
+        event: 'invoice.paid',
+        invoice: invoice({ ...payment, amount }) as never,
+      });
+      expect(balances.completeDeposit).toHaveBeenCalledTimes(amount === 101 ? 1 : 0);
+    }
+    await expect(service.create({ ...req, currency: 'xtr', amount: '1.5' })).rejects.toMatchObject({
+      reason: 'amount',
+    });
   });
 
   describe('create', () => {

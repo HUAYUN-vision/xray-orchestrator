@@ -86,6 +86,9 @@ export const envSchema = z
     PAYMENTS_API_KEY: z.string().min(16).optional(),
     PAYMENTS_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
     /** Top-up amounts on the menu buttons; empty — the currency is not offered. */
+    TOPUP_PRESETS_XTR: presets('50,100,250,500').refine((values) =>
+      values.every((value) => /^\d+$/.test(value) && Number(value) <= 10000),
+    ),
     TOPUP_PRESETS_RUB: presets('100,300,500,1000'),
     TOPUP_PRESETS_CNY: presets('10,30,50,100'),
     TOPUP_PRESETS_USDT: presets('5,10,20,50'),

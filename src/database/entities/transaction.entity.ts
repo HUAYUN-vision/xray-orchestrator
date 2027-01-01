@@ -15,6 +15,8 @@ import { User } from './user.entity';
 export interface DepositMeta {
   /** Payment provider, e.g. `yookassa`, `wechat`, `usdt`. */
   provider: string;
+  /** Original Stars invoice amount before conversion to USDT. */
+  stars?: string;
   /** USDT chain: `ton`, `ethereum`, `tron`. */
   network?: string;
   /** Exact transfer amount when it differs from the order (Ethereum / TRON tail). */

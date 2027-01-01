@@ -1,3 +1,4 @@
+import type { TopUpCurrency } from '../../modules/payments/top-up.service';
 import { Currency } from '../../database/enums';
 import { type UsdtNetwork, isUsdtNetwork } from '../../modules/payments/usdt-network';
 
@@ -88,9 +89,9 @@ export interface TopUpState extends Base {
   s: 'd';
   b: Balances;
   v: 'm' | 'a' | 'c';
-  y?: Currency;
+  y?: TopUpCurrency;
   r?: UsdtNetwork;
-  p: [Currency, string[]][];
+  p: [TopUpCurrency, string[]][];
 }
 
 /**
@@ -118,9 +119,9 @@ export type ScreenCommand =
   | { c: 'key'; keyId: string }
   | { c: 'link'; keyId: string }
   | { c: 'topup' }
-  | { c: 'topupMethod'; method: 'wechat' | 'yookassa' | 'crypto' }
+  | { c: 'topupMethod'; method: 'wechat' | 'yookassa' | 'crypto' | 'stars' }
   | { c: 'topupChain'; network: UsdtNetwork }
-  | { c: 'invoice'; currency: Currency; amount: string; network?: UsdtNetwork }
+  | { c: 'invoice'; currency: TopUpCurrency; amount: string; network?: UsdtNetwork }
   | { c: 'trial' }
   | { c: 'renewTariffs'; keyId: string }
   | { c: 'renewPay'; tariffId: string }
@@ -135,7 +136,7 @@ const PAY_RE = new RegExp(`^t:(${UUID})$`);
 const KEY_RE = new RegExp(`^k:(${UUID})$`);
 const LINK_RE = new RegExp(`^l:(${UUID})$`);
 const NETWORK = 'ton|ethereum|tron';
-const INVOICE_RE = new RegExp(`^d:(${CURRENCY}):(\\d{1,9}(?:\\.\\d{1,2})?)(?::(${NETWORK}))?$`);
+const INVOICE_RE = new RegExp(`^d:(${CURRENCY}|xtr):(\\d{1,9}(?:\\.\\d{1,2})?)(?::(${NETWORK}))?$`);
 const RENEW_RE = new RegExp(`^rn:(${UUID})$`);
 const RENEW_PAY_RE = new RegExp(`^rt:(${UUID})$`);
 const RENEW_BUY_RE = new RegExp(
@@ -152,6 +153,7 @@ export function parseCommand(data: string): ScreenCommand | null {
   if (data === 'try') return { c: 'trial' };
   if (data === 'd') return { c: 'topup' };
   if (data === 'd:w') return { c: 'topupMethod', method: 'wechat' };
+  if (data === 'd:s') return { c: 'topupMethod', method: 'stars' };
   if (data === 'd:y') return { c: 'topupMethod', method: 'yookassa' };
   if (data === 'd:c') return { c: 'topupMethod', method: 'crypto' };
   let m = CHAIN_RE.exec(data);
@@ -182,7 +184,7 @@ export function parseCommand(data: string): ScreenCommand | null {
   if (m) return { c: 'link', keyId: m[1] };
   m = INVOICE_RE.exec(data);
   if (m) {
-    const currency = m[1] as Currency;
+    const currency = m[1] as TopUpCurrency;
     const network = m[3];
     if (currency === Currency.USDT) {
       if (network && isUsdtNetwork(network)) {

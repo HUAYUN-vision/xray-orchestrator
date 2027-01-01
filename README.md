@@ -82,6 +82,8 @@ docker compose up -d db   # Postgres на 127.0.0.1:5478
 
 Через [payments-service](https://github.com/HUAYUN-vision/payments-service): рубли — YooKassa, юани — WeChat Pay. Включается переменными `PAYMENTS_URL` и `PAYMENTS_API_KEY` (ключ проекта из `API_KEYS` payments-service), также нужен `PUBLIC_URL`. Суммы на кнопках задаются в `TOPUP_PRESETS_RUB` / `TOPUP_PRESETS_CNY`. Кнопка «Своя сумма» принимает сумму сообщением в диапазоне `TOPUP_MIN_RUB`…`TOPUP_MAX_RUB` / `TOPUP_MIN_CNY`…`TOPUP_MAX_CNY` (по умолчанию 100–100 000 ₽ и 10–10 000 ¥).
 
+Для Telegram Stars задайте в payments-service токен отдельного платёжного бота через `TELEGRAM_STARS_BOT_TOKEN`. Пользователь выбирает целое число звёзд от 1 до 10 000 и открывает счёт по ссылке. После подтверждения каждая звезда зачисляется как 0,015 USDT. Суммы на кнопках задаёт `TOPUP_PRESETS_XTR` (по умолчанию 50, 100, 250 и 500). Пустое значение скрывает Stars из меню.
+
 1. В меню «Пополнить баланс» → сумма. Бот создаёт транзакцию `pending` и инвойс с `orderId` = id транзакции.
 2. Ссылка на оплату приходит отдельным сообщением: кнопка для YooKassa, QR-код для WeChat (сканируется в WeChat).
 3. payments-service присылает `POST /{GLOBAL_PREFIX}/payments/callback` с подписью HMAC. Баланс пополняется один раз, повторные уведомления ничего не меняют. Пользователь получает сообщение, меню обновляется.

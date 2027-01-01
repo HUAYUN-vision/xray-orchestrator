@@ -6,7 +6,12 @@ import { Currency } from '../database/enums';
 import { UsersRepository } from '../database/repositories/users.repository';
 import { DEFAULT_LOCALE, type Locale } from '../i18n/i18n.constants';
 import { I18nService } from '../i18n/i18n.service';
-import { type PaidDeposit, TopUpError, TopUpService } from '../modules/payments/top-up.service';
+import {
+  type TopUpCurrency,
+  type PaidDeposit,
+  TopUpError,
+  TopUpService,
+} from '../modules/payments/top-up.service';
 import { USDT_NETWORK_LABEL, type UsdtNetwork } from '../modules/payments/usdt-network';
 import type { ScreenState } from './menu/screen-state';
 import { ScreensService } from './menu/screens.service';
@@ -47,7 +52,7 @@ export class PaymentMessagesService implements OnModuleInit {
   /** Creates an invoice, sends the payment link and returns the top-up screen with the result. */
   async sendInvoice(
     target: InvoiceTarget,
-    currency: Currency,
+    currency: TopUpCurrency,
     amount: string,
     network?: UsdtNetwork,
   ): Promise<ScreenState> {

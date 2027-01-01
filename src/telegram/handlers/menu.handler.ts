@@ -1,8 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import BigNumber from 'bignumber.js';
 import type { NextFunction } from 'grammy';
-import { Currency } from '../../database/enums';
-import { TopUpService } from '../../modules/payments/top-up.service';
+import { type TopUpCurrency, TopUpService } from '../../modules/payments/top-up.service';
 import type { UsdtNetwork } from '../../modules/payments/usdt-network';
 import { UsersRepository } from '../../database/repositories/users.repository';
 import { I18nService } from '../../i18n/i18n.service';
@@ -30,7 +29,7 @@ const AMOUNT_WAIT_MS = 10 * 60_000;
 const AMOUNT_INPUT_RE = /^\d{1,9}(?:[.,]\d{1,2})?$/;
 
 interface AmountPrompt {
-  currency: Currency;
+  currency: TopUpCurrency;
   network?: UsdtNetwork;
   chatId: number;
   messageId: number;
@@ -165,7 +164,12 @@ export class MenuHandler implements BotHandler {
     }
 
     const amount = parseAmount(text);
-    if (!amount || amount.lt(limits.min) || amount.gt(limits.max)) {
+    if (
+      !amount ||
+      (prompt.currency === 'xtr' && !amount.isInteger()) ||
+      amount.lt(limits.min) ||
+      amount.gt(limits.max)
+    ) {
       await ctx.reply(
         ctx.t('menu-topup-invalid', {
           min: money(limits.min, prompt.currency),

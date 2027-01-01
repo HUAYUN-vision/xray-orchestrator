@@ -5,7 +5,11 @@ import { Currency } from '../../database/enums';
 import type { Locale } from '../../i18n/i18n.constants';
 import { KeyPurchaseService } from '../../modules/keys/key-purchase.service';
 import { RatesUnavailableError } from '../../modules/rates/exchange-rates.service';
-import type { AmountLimits } from '../../modules/payments/top-up.service';
+import {
+  type TopUpCurrency,
+  USD_PER_STAR,
+  type AmountLimits,
+} from '../../modules/payments/top-up.service';
 import {
   USDT_NETWORK_LABEL,
   type UsdtNetwork,
@@ -45,7 +49,7 @@ export const SUPPORT_URL = 'https://t.me/huayun_support';
 export const CUSTOM_AMOUNT_PREFIX = 'a:';
 
 export interface CustomAmount {
-  currency: Currency;
+  currency: TopUpCurrency;
   network?: UsdtNetwork;
 }
 
@@ -53,8 +57,8 @@ export interface CustomAmount {
 export function parseCustomAmount(data: string): CustomAmount | null {
   if (!data.startsWith(CUSTOM_AMOUNT_PREFIX)) return null;
   const [code, network] = data.slice(CUSTOM_AMOUNT_PREFIX.length).split(':');
-  if (code !== 'rub' && code !== 'cny' && code !== 'usdt') return null;
-  const currency = code as Currency;
+  if (code !== 'rub' && code !== 'cny' && code !== 'usdt' && code !== 'xtr') return null;
+  const currency = code as TopUpCurrency;
   if (currency === Currency.USDT) {
     return network && isUsdtNetwork(network) ? { currency, network } : null;
   }
@@ -63,6 +67,7 @@ export function parseCustomAmount(data: string): CustomAmount | null {
 
 /** Screen to open from the custom-amount prompt. */
 export function amountBack(target: CustomAmount): string {
+  if (target.currency === 'xtr') return 'd:s';
   if (target.network) return `d:${target.network}`;
   if (target.currency === Currency.CNY) return 'd:w';
   if (target.currency === Currency.RUB) return 'd:y';
@@ -225,7 +230,7 @@ export class MenuService {
   }
 
   /** Prompt for a custom top-up amount; the amount comes as a text message. */
-  amountView(currency: Currency, limits: AmountLimits, locale: Locale, back = 'd'): MenuView {
+  amountView(currency: TopUpCurrency, limits: AmountLimits, locale: Locale, back = 'd'): MenuView {
     const t = (key: string, args?: Record<string, string>) => this.i18n.t(locale, key, args);
     const range = { min: money(limits.min, currency), max: money(limits.max, currency) };
     return {
@@ -354,6 +359,9 @@ export class MenuService {
     if (has.has(Currency.RUB)) {
       rows.push([{ text: t('w-topup-yookassa'), callback_data: 'd:y' }]);
     }
+    if (has.has('xtr')) {
+      rows.push([{ text: t('w-topup-stars'), callback_data: 'd:s' }]);
+    }
     if (has.has(Currency.USDT)) {
       rows.push([{ text: t('w-topup-crypto'), callback_data: 'd:c' }]);
     }
@@ -384,7 +392,7 @@ export class MenuService {
       '',
       `💰 ${balances(s.b)}`,
       '',
-      t('w-topup-amount'),
+      currency === 'xtr' ? t('w-topup-stars-amount', { rate: USD_PER_STAR }) : t('w-topup-amount'),
     ];
     // Up to 4 amounts per row: wider rows get cut on phones.
     const rows: Row[] = chunk(amounts, 4).map((part) =>

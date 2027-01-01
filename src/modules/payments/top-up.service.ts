@@ -12,8 +12,12 @@ import {
 } from './payments.client';
 import { type UsdtNetwork, isUsdtNetwork } from './usdt-network';
 
+export type TopUpCurrency = Currency | 'xtr';
+export const USD_PER_STAR = '0.015';
+
 /** Each top-up currency has exactly one provider at payments-service. */
-const PROVIDERS: Partial<Record<Currency, { provider: PaymentProvider; currency: string }>> = {
+const PROVIDERS: Partial<Record<TopUpCurrency, { provider: PaymentProvider; currency: string }>> = {
+  xtr: { provider: 'stars', currency: 'XTR' },
   [Currency.RUB]: { provider: 'yookassa', currency: 'RUB' },
   [Currency.CNY]: { provider: 'wechat', currency: 'CNY' },
   [Currency.USDT]: { provider: 'usdt', currency: 'USDT' },
@@ -48,7 +52,7 @@ export interface AmountLimits {
 
 export interface TopUpRequest {
   userId: string;
-  currency: Currency;
+  currency: TopUpCurrency;
   amount: string;
   /** Shown to the payer by the provider, up to 127 chars. */
   description: string;
@@ -63,7 +67,7 @@ export interface TopUpRequest {
 export interface TopUpInvoice {
   depositId: string;
   provider: PaymentProvider;
-  currency: Currency;
+  currency: TopUpCurrency;
   amount: string;
   paymentUrl: string;
   network?: UsdtNetwork;
@@ -99,9 +103,10 @@ export class TopUpService {
   ) {}
 
   /** Currencies and amounts to offer; empty if top-up is off. */
-  presets(): [Currency, string[]][] {
+  presets(): [TopUpCurrency, string[]][] {
     if (!this.client.enabled) return [];
-    const list: [Currency, string[]][] = [
+    const list: [TopUpCurrency, string[]][] = [
+      ['xtr', this.config.get('TOPUP_PRESETS_XTR')],
       [Currency.RUB, this.config.get('TOPUP_PRESETS_RUB')],
       [Currency.CNY, this.config.get('TOPUP_PRESETS_CNY')],
       [Currency.USDT, this.config.get('TOPUP_PRESETS_USDT')],
@@ -110,8 +115,9 @@ export class TopUpService {
   }
 
   /** Range of a custom amount; `null` if the currency is not offered. */
-  limits(currency: Currency): AmountLimits | null {
+  limits(currency: TopUpCurrency): AmountLimits | null {
     if (!this.presets().some(([c]) => c === currency)) return null;
+    if (currency === 'xtr') return { min: '1', max: '10000' };
     const keys = LIMITS[currency];
     return keys ? { min: this.config.get(keys.min), max: this.config.get(keys.max) } : null;
   }
@@ -130,22 +136,27 @@ export class TopUpService {
       throw new TopUpError('amount', `${req.amount} ${req.currency}`);
     }
 
+    const balanceCurrency = req.currency === 'xtr' ? Currency.USDT : req.currency;
+    const credit =
+      req.currency === 'xtr' ? new BigNumber(amount).times(USD_PER_STAR).toFixed() : amount;
     const since = new Date(Date.now() - REUSE_MS);
     const recent = await this.balances.findReusableDeposit(
       req.userId,
-      req.currency,
-      amount,
+      balanceCurrency,
+      credit,
       since,
       network ?? null,
     );
-    if (recent) return this.toInvoice(recent, target.provider);
+    if (recent && (req.currency !== 'xtr' || (recent.meta as DepositMeta | null)?.stars === amount))
+      return this.toInvoice(recent, target.provider, req.currency, amount);
 
     const deposit = await this.balances.createDeposit({
       userId: req.userId,
-      currency: req.currency,
-      amount,
+      currency: balanceCurrency,
+      amount: credit,
       meta: {
         provider: target.provider,
+        ...(req.currency === 'xtr' && { stars: amount }),
         ...(network ? { network } : {}),
         messageId: req.messageId,
         locale: req.locale,
@@ -218,13 +229,17 @@ export class TopUpService {
       this.logger.warn(`Callback for unknown deposit ${depositId} (invoice ${invoice.id})`);
       return;
     }
-    const expected = PROVIDERS[deposit.currency];
+    const meta = deposit.meta as Partial<DepositMeta> | null;
+    const stars = meta?.provider === 'stars';
+    const expected = PROVIDERS[stars ? 'xtr' : deposit.currency];
+    const invoiceAmount = stars ? meta.stars : deposit.amount;
     const orderedNetwork = networkOf(deposit.meta);
     if (
       expected?.provider !== invoice.provider ||
       expected.currency !== invoice.currency ||
       orderedNetwork !== (invoice.network ?? null) ||
-      !new BigNumber(deposit.amount).eq(invoice.amount)
+      !invoiceAmount ||
+      !new BigNumber(invoiceAmount).eq(invoice.amount)
     ) {
       // Never credit what was not ordered; needs a manual look.
       this.logger.error(
@@ -257,9 +272,10 @@ export class TopUpService {
   }
 
   /** A preset or a custom amount within the limits, normalized (`150.50` → `150.5`). */
-  private acceptedAmount(currency: Currency, raw: string): string | null {
+  private acceptedAmount(currency: TopUpCurrency, raw: string): string | null {
     if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(raw)) return null;
     const value = new BigNumber(raw);
+    if (currency === 'xtr' && !value.isInteger()) return null;
     const preset = this.presets()
       .find(([c]) => c === currency)?.[1]
       .find((a) => value.eq(a));
@@ -269,14 +285,19 @@ export class TopUpService {
     return value.toFixed();
   }
 
-  private toInvoice(deposit: Transaction, provider: PaymentProvider): TopUpInvoice {
+  private toInvoice(
+    deposit: Transaction,
+    provider: PaymentProvider,
+    currency: TopUpCurrency,
+    amount: string,
+  ): TopUpInvoice {
     const meta = (deposit.meta ?? {}) as DepositMeta;
     const network = networkOf(meta);
     return {
       depositId: deposit.id,
       provider,
-      currency: deposit.currency,
-      amount: trimZeros(deposit.amount),
+      currency,
+      amount,
       paymentUrl: meta.paymentUrl!,
       ...(network ? { network } : {}),
       ...(meta.payAmount ? { payAmount: meta.payAmount } : {}),
