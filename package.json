@@ -41,7 +41,7 @@
     "class-validator": "^0.15.1",
     "geolite2-country": "^1.0.110",
     "grammy": "^1.48.0",
-    "helmet": "^8.3.0",
+    "helmet": "^9.0.0",
     "maxmind": "^5.1.1",
     "nestjs-pino": "^5.3.2",
     "pg": "^8.23.1",
